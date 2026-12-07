@@ -1,11 +1,12 @@
-Plain text
 pandas
 scikit-learn
+xgboost
+shap
+matplotlib
 streamlit
 fastapi
 uvicorn
 joblib
 pydantic
-shap
 sqlalchemy
 requests
