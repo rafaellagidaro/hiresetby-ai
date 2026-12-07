@@ -1,32 +1,29 @@
-import streamlit as st
+import os
 import requests
+import streamlit as st
 
-st.title("🚀 Hiresetby AI")
+API_URL = os.environ.get("API_URL", "http://localhost:8000").rstrip("/")
 
-# LOGIN
-user = st.text_input("Usuário")
-pwd = st.text_input("Senha", type="password")
+st.title("Hiresetby AI")
 
-if user == "admin" and pwd == "123":
+st.write("Previsao de resposta, com XGBoost, a partir de tempo de resposta, feedback e score do curriculo.")
 
-    st.success("Login OK")
+tempo = st.slider("Tempo de resposta", 0, 10)
+feedback = st.selectbox("Feedback", [0, 1])
+score = st.slider("Score curriculo", 0, 100)
 
-    tempo = st.slider("Tempo de resposta", 0, 10)
-    feedback = st.selectbox("Feedback", [0, 1])
-    score = st.slider("Score currículo", 0, 100)
-
-    if st.button("Prever"):
-
+if st.button("Prever"):
+    try:
         res = requests.post(
-            "https://SUA_API.onrender.com/predict",
+            f"{API_URL}/predict",
             json={
                 "tempo_resposta": tempo,
                 "feedback_bin": feedback,
-                "score_curriculo": score
-            }
+                "score_curriculo": score,
+            },
+            timeout=30,
         )
-
+        res.raise_for_status()
         st.write(res.json())
-
-else:
-    st.warning("Faça login")
+    except Exception as e:
+        st.error(f"Nao consegui falar com a API em {API_URL}. Erro: {e}")
