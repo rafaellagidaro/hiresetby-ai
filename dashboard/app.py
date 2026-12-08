@@ -55,6 +55,7 @@ def check_user(email, pw):
     return row[0] if row and row[1] == hash_pw(pw) else None
 init_db()
 if "user" not in st.session_state: st.session_state.user = None
+if "page" not in st.session_state: st.session_state.page = "🏠 Início"
 
 STOPWORDS = set("de da do das dos em para com por um uma uns umas e ou se que ao aos a o os as no na nos nas seu sua seus suas como mais sem ao que".split())
 def keywords(text):
@@ -81,9 +82,18 @@ with st.sidebar:
         st.success(f"Olá, {st.session_state.user}")
         if st.button("Sair"):
             st.session_state.user = None; st.rerun()
-    page = st.radio("Navegar", ["🏠 Início", "🔮 Previsão", "📄 Currículo x Vaga", "🤖 Assistente de Currículo", "🔎 Vagas com Match", "🗂️ Organizador", "✉️ Carta e Entrevista", "👤 Conta grátis"], label_visibility="collapsed")
+    page = st.radio("Navegar", ["🏠 Início", "🔮 Previsão", "📄 Currículo x Vaga", "🤖 Assistente de Currículo", "🔎 Vagas com Match", "🗂️ Organizador", "✉️ Carta e Entrevista", "👤 Conta grátis"], index=["🏠 Início", "🔮 Previsão", "📄 Currículo x Vaga", "🤖 Assistente de Currículo", "🔎 Vagas com Match", "🗂️ Organizador", "✉️ Carta e Entrevista", "👤 Conta grátis"].index(st.session_state.page), key="nav_sidebar")
+    st.session_state.page = page
     st.divider()
     st.markdown("**100% grátis**\n\nSem cartão, sem plano pago.")
+
+# Menu visível no topo, pra não depender só da barra lateral que some no celular
+st.markdown("### Menu")
+menu_choice = st.selectbox("Escolha uma ferramenta", ["🏠 Início", "🔮 Previsão", "📄 Currículo x Vaga", "🤖 Assistente de Currículo", "🔎 Vagas com Match", "🗂️ Organizador", "✉️ Carta e Entrevista", "👤 Conta grátis"], index=["🏠 Início", "🔮 Previsão", "📄 Currículo x Vaga", "🤖 Assistente de Currículo", "🔎 Vagas com Match", "🗂️ Organizador", "✉️ Carta e Entrevista", "👤 Conta grátis"].index(st.session_state.page), key="nav_top", label_visibility="collapsed")
+if menu_choice != st.session_state.page:
+    st.session_state.page = menu_choice
+    st.rerun()
+page = st.session_state.page
 
 if page == "🏠 Início":
     st.markdown('<div class="hero"><span class="pill">✦ 100% GRÁTIS • SEM CARTÃO</span><h1>Seu próximo emprego começa com um currículo que passa no filtro.</h1><p>Analise seu currículo, veja seu match com a vaga, adapte com IA e organize suas candidaturas, tudo grátis.</p></div>', unsafe_allow_html=True)
