@@ -1,0 +1,229 @@
+// Hiresetby AI — client-side, free. No Google/LinkedIn. Email account in localStorage only.
+const API_URL = "https://hiresetby-api.onrender.com";
+const STOP = new Set("de da do das dos em para com por um uma uns umas e ou se que ao aos a o os as no na nos nas seu sua seus suas como mais sem ao que pra".split(" "));
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+const esc = s => s.replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+// ---- navigation ----
+const VIEWS = ["home","verificador","assistente","vagas","organizador","carta","previsao","conta"];
+function show(view){
+  VIEWS.forEach(v=>{
+    const el=document.getElementById("view-"+v);
+    if(el) el.classList.toggle("active", v===view);
+  });
+  $$(".nav button").forEach(b=>b.classList.toggle("active", b.dataset.view===view));
+  window.scrollTo({top:0,behavior:"smooth"});
+  if(view==="organizador") renderKanban();
+}
+$$(".nav button").forEach(b=>b.addEventListener("click",()=>show(b.dataset.view)));
+$$("[data-go]").forEach(b=>b.addEventListener("click",()=>show(b.dataset.go)));
+window.show = show;
+
+// ---- keywords / match ----
+function keywords(text){
+  const words=(text||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").match(/[a-z0-9+#.]+/g)||[];
+  const out=[];
+  words.forEach(w=>{ if(w.length>=3 && !STOP.has(w) && !out.includes(w)) out.push(w); });
+  return out;
+}
+function matchScore(cv, job){
+  const cvSet=new Set(keywords(cv)), jobWords=keywords(job);
+  const found=jobWords.filter(w=>cvSet.has(w)), missing=jobWords.filter(w=>!cvSet.has(w));
+  const score=jobWords.length?Math.round(100*found.length/jobWords.length):0;
+  return {score,found,missing};
+}
+function ring(el, score){
+  const c=2*Math.PI*62;
+  el.innerHTML=`<svg width="150" height="150" viewBox="0 0 150 150"><circle cx="75" cy="75" r="62" fill="none" stroke="#F1E7D8" stroke-width="12"/><circle cx="75" cy="75" r="62" fill="none" stroke="#F97316" stroke-width="12" stroke-linecap="round" stroke-dasharray="${c}" stroke-dashoffset="${c*(1-score/100)}"/></svg><b>${score}</b>`;
+}
+function verdict(score){
+  if(score>=80) return ["Excelente match! Seu currículo já fala a língua da vaga.","ok"];
+  if(score>=50) return ["Bom match, mas dá pra melhorar com alguns ajustes.","warn"];
+  return ["Match baixo. Vale adaptar o currículo com as palavras da vaga.","warn"];
+}
+
+// ---- PDF text (browser, pdf.js CDN) ----
+async function readPdf(file){
+  if(!window.pdfjsLib){ return "Não consegui carregar o leitor de PDF. Cole o texto do currículo no campo abaixo."; }
+  const buf=await file.arrayBuffer();
+  const pdf=await pdfjsLib.getDocument({data:buf}).promise;
+  let text="";
+  for(let i=1;i<=pdf.numPages;i++){ const p=await pdf.getPage(i); const c=await p.getTextContent(); text+=c.items.map(x=>x.str).join(" ")+"\n"; }
+  return text;
+}
+const pdfInput=$("#pdfFile");
+if(pdfInput) pdfInput.addEventListener("change", async e=>{
+  const f=e.target.files[0]; if(!f) return;
+  $("#cvText").value="Lendo PDF, aguarde...";
+  try{ $("#cvText").value=await readPdf(f); }catch(err){ $("#cvText").value="Não consegui ler esse PDF. Cole o texto do currículo no campo abaixo."; }
+});
+
+// ---- Verificador ATS ----
+$("#btnMatch")?.addEventListener("click", ()=>{
+  const cv=$("#cvText").value.trim(), job=$("#jobText").value.trim();
+  const out=$("#matchResult");
+  if(!cv||!job){ out.innerHTML=`<div class="note">Cole o currículo e a vaga para analisar.</div>`; return; }
+  const {score,found,missing}=matchScore(cv,job);
+  const [msg,cls]=verdict(score);
+  // sub-scores: abrangência = cobertura, estrutura = presença de seções, clareza = tamanho/limpeza
+  const abrang=score;
+  const estrutura=/experi|formac|habilid|resumo|objetivo/i.test(cv)?88:55;
+  const clareza=cv.length>200&&cv.length<6000?82:64;
+  out.innerHTML=`
+    <div class="ring-wrap"><div class="ring" id="ring1"></div>
+      <div style="flex:1;min-width:220px"><div class="result ${cls}">${msg}</div>
+      <p>Nota ${score} de 100. Candidate-se com confiança a partir de 80.</p></div></div>
+    <div style="margin-top:16px">
+      <b>Abrangência ${abrang}%</b><div class="bar"><i style="width:${abrang}%"></i></div>
+      <b>Estrutura ${estrutura}%</b><div class="bar"><i style="width:${estrutura}%"></i></div>
+      <b>Clareza ${clareza}%</b><div class="bar"><i style="width:${clareza}%"></i></div>
+    </div>
+    <h3>✅ Já combina</h3><p>${found.slice(0,30).map(w=>`<span class="chip">${esc(w)}</span>`).join("")||"Nada encontrado."}</p>
+    <h3>❌ Falta no currículo</h3><p>${missing.slice(0,30).map(w=>`<span class="chip miss">${esc(w)}</span>`).join("")||"Nada faltando."}</p>`;
+  ring($("#ring1"),score);
+  $("#btnDownloadMatch").classList.remove("hidden");
+  $("#btnDownloadMatch").onclick=()=>{
+    const txt=`Hiresetby AI — Análise Currículo x Vaga\nMatch: ${score}%\n\nJá combina: ${found.join(", ")}\n\nFalta: ${missing.join(", ")}\n\nSugestão: inclua no resumo as palavras que faltam e que você já domina, e reforce as experiências que usam essas habilidades.`;
+    download(txt,"analise-curriculo-vaga.txt");
+  };
+});
+function download(text,name){
+  const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([text],{type:"text/plain"})); a.download=name; a.click(); URL.revokeObjectURL(a.href);
+}
+
+// ---- Assistente guiado ----
+const QUESTIONS=[
+ {key:"cargo",q:"Qual cargo você quer?",ph:"Ex.: Analista de Dados Júnior"},
+ {key:"experiencia",q:"Qual sua experiência mais forte pra essa vaga?",ph:"Conte em 1 ou 2 frases, com resultado se tiver."},
+ {key:"habilidades",q:"Quais habilidades você já tem que a vaga pede?",ph:"Ex.: SQL, Python, Power BI, atendimento"},
+ {key:"resultado",q:"Qual resultado você já entregou?",ph:"Ex.: 120 assinaturas orgânicas, painel em Power BI"},
+ {key:"formacao",q:"Qual sua formação?",ph:"Ex.: Ciência da Computação em andamento, FIAP"},
+];
+let step=0; const answers={};
+function renderStep(){
+  const total=QUESTIONS.length+1;
+  $("#botProgress").style.width=Math.round(100*step/total)+"%";
+  $("#botStepLabel").textContent=`Passo ${step+1} de ${total}`;
+  const box=$("#botBox");
+  if(step<QUESTIONS.length){
+    const cur=QUESTIONS[step];
+    box.innerHTML=`<label>${esc(cur.q)}</label><input id="botInput" placeholder="${esc(cur.ph)}" value="${esc(answers[cur.key]||"")}">
+    <div style="display:flex;gap:10px;margin-top:16px">
+      ${step>0?`<button class="btn ghost" id="botBack">Voltar</button>`:""}
+      <button class="btn" id="botNext" style="flex:1">Continuar</button></div>`;
+    $("#botNext").onclick=()=>{ answers[cur.key]=$("#botInput").value.trim(); step++; renderStep(); };
+    $("#botBack")?.addEventListener("click",()=>{ step--; renderStep(); });
+    $("#botInput").focus();
+  } else {
+    box.innerHTML=`<label>Cole a descrição da vaga aqui</label><textarea id="botJob" placeholder="Ex.: Analista de Dados Júnior, SQL, Python, Power BI, remoto..."></textarea>
+    <button class="btn block" id="botGenerate" style="margin-top:16px">✨ Gerar resumo adaptado</button>
+    <button class="btn ghost block" id="botRestart" style="margin-top:10px">Começar de novo</button>`;
+    $("#botGenerate").onclick=()=>{
+      const job=$("#botJob").value.trim();
+      if(!job||!answers.cargo){ $("#botResult").innerHTML=`<div class="note">Cole a vaga e responda pelo menos qual cargo você quer.</div>`; return; }
+      const {score,missing}=matchScore(Object.values(answers).join(" "),job);
+      const resumo=`${answers.cargo} com experiência em ${answers.experiencia||"—"}\nHabilidades: ${answers.habilidades||"—"}\nResultado: ${answers.resultado||"—"}\nFormação: ${answers.formacao||"—"}`;
+      $("#botResult").innerHTML=`<h3>📝 Resumo adaptado pra copiar</h3><textarea readonly style="min-height:140px">${esc(resumo)}</textarea>
+      <p><b>✅ Checklist ATS:</b> use as palavras exatas da vaga; evite tabelas, imagens e colunas; use títulos claros: Resumo, Experiência, Habilidades, Formação; coloque números e resultados; salve em PDF como Cargo_Nome.pdf.</p>
+      <p><b>Match das suas respostas com a vaga: ${score}%</b></p>
+      ${missing.length?`<p><b>Palavras que ainda faltam:</b> ${missing.slice(0,20).map(esc).join(", ")}</p>`:""}
+      <button class="btn" id="botDownload">⬇️ Baixar resumo</button>`;
+      $("#botDownload").onclick=()=>download(resumo,"resumo-adaptado.txt");
+    };
+    $("#botRestart").onclick=()=>{ step=0; Object.keys(answers).forEach(k=>delete answers[k]); $("#botResult").innerHTML=""; renderStep(); };
+  }
+}
+if($("#botBox")) renderStep();
+
+// ---- Vagas com Match ----
+$("#btnRank")?.addEventListener("click", ()=>{
+  const cv=$("#rankCv").value.trim(), raw=$("#rankJobs").value.trim();
+  const out=$("#rankResult");
+  if(!cv||!raw){ out.innerHTML=`<div class="note">Cole o currículo e pelo menos uma vaga.</div>`; return; }
+  const vagas=raw.split("---").map(v=>v.trim()).filter(Boolean);
+  const res=vagas.map(v=>({...matchScore(cv,v),title:v.slice(0,80)})).sort((a,b)=>b.score-a.score);
+  out.innerHTML=res.map(r=>`<div class="card"><b>${esc(r.title)}...</b><div class="result">${r.score}% de match</div><div class="bar"><i style="width:${r.score}%"></i></div><p>Combina: ${r.found.slice(0,15).map(esc).join(", ")||"—"}</p><p>Falta: ${r.missing.slice(0,15).map(esc).join(", ")||"—"}</p></div>`).join("");
+});
+
+// ---- Kanban Organizador ----
+const COLS=["Sugestões","Preparação","Entrevista","Proposta"];
+function loadCards(){ try{ return JSON.parse(localStorage.getItem("hiresetby_cards")||"[]"); }catch{ return []; } }
+function saveCards(c){ localStorage.setItem("hiresetby_cards",JSON.stringify(c)); }
+function renderKanban(){
+  const cards=loadCards();
+  COLS.forEach((col,i)=>{
+    const el=document.getElementById("kan-"+i); if(!el) return;
+    el.innerHTML=`<h3>${col} (${cards.filter(c=>c.status===col).length})</h3>`+cards.map((c,idx)=>c.status===col?`<div class="kan-card"><b>${esc(c.cargo)}</b><small>${esc(c.empresa)}</small><div class="row">${idx>0?`<button data-move="${idx}|-1">←</button>`:""}<button data-move="${idx}|1">→</button><button data-del="${idx}">✕</button></div></div>`:"").join("");
+  });
+  $$("[data-move]").forEach(b=>b.onclick=()=>{ const [idx,d]=b.dataset.move.split("|").map(Number); const cards=loadCards(); const cur=COLS.indexOf(cards[idx].status); const next=Math.min(COLS.length-1,Math.max(0,cur+d)); cards[idx].status=COLS[next]; saveCards(cards); renderKanban(); });
+  $$("[data-del]").forEach(b=>b.onclick=()=>{ const cards=loadCards(); cards.splice(Number(b.dataset.del),1); saveCards(cards); renderKanban(); });
+}
+$("#btnAddCard")?.addEventListener("click", ()=>{
+  const empresa=$("#kanEmpresa").value.trim(), cargo=$("#kanCargo").value.trim(), status=$("#kanStatus").value;
+  if(!empresa||!cargo) return;
+  const cards=loadCards(); cards.push({empresa,cargo,status}); saveCards(cards);
+  $("#kanEmpresa").value=""; $("#kanCargo").value=""; renderKanban();
+});
+$("#btnClearKan")?.addEventListener("click", ()=>{ saveCards([]); renderKanban(); });
+
+// ---- Carta e Entrevista ----
+$("#btnLetter")?.addEventListener("click", ()=>{
+  const nome=$("#letterNome").value.trim(), cargo=$("#letterCargo").value.trim(), empresa=$("#letterEmpresa").value.trim(), exp=$("#letterExp").value.trim();
+  const out=$("#letterResult");
+  if(!nome||!cargo){ out.innerHTML=`<div class="note">Preencha nome e cargo da vaga.</div>`; return; }
+  const carta=`Olá, equipe ${empresa}!\n\nMeu nome é ${nome} e tenho interesse na vaga de ${cargo}. Minha experiência mais relevante é: ${exp}\n\nTenho interesse nessa vaga porque meu perfil combina com o que vocês buscam, e estou pronta para contribuir com o time.\n\nFico à disposição para uma conversa.\n\nAtenciosamente,\n${nome}`;
+  out.innerHTML=`<h3>Carta pronta pra copiar</h3><textarea readonly style="min-height:200px">${esc(carta)}</textarea><button class="btn" id="btnDlLetter">⬇️ Baixar carta</button>
+  <h3 style="margin-top:20px">🎤 Perguntas prováveis de entrevista</h3><ul><li>Conte sobre sua trajetória profissional.</li><li>Qual projeto você mais se orgulha e por quê?</li><li>Como você lidou com um desafio técnico ou operacional?</li><li>Quais ferramentas você domina e como usou elas na prática?</li><li>Por que você quer essa vaga e o que pode entregar nos primeiros 90 dias?</li></ul>`;
+  $("#btnDlLetter").onclick=()=>download(carta,"carta-apresentacao.txt");
+});
+
+// ---- Previsão XGBoost ----
+$("#btnPredict")?.addEventListener("click", async ()=>{
+  const out=$("#predictResult");
+  out.innerHTML=`<div class="note">Falando com a API... no plano gratuito ela pode levar até 1 minuto pra acordar. Aguarde.</div>`;
+  const payload={tempo_resposta:Number($("#predTempo").value),feedback_bin:$("#predFeedback").value==="Sim"?1:0,score_curriculo:Number($("#predScore").value)};
+  try{
+    const ctrl=new AbortController(); const t=setTimeout(()=>ctrl.abort(),90000);
+    const res=await fetch(API_URL+"/predict",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload),signal:ctrl.signal});
+    clearTimeout(t);
+    if(!res.ok) throw new Error("API respondeu "+res.status);
+    const data=await res.json();
+    out.innerHTML=data.prediction===1
+      ? `<div class="result ok">✅ Provável resposta: Respondido</div><p>Resposta da API: ${esc(JSON.stringify(data))}</p>`
+      : `<div class="result warn">⚠️ Provável resposta: Ignorado</div><p>Resposta da API: ${esc(JSON.stringify(data))}</p>`;
+  }catch(e){
+    out.innerHTML=`<div class="note">Não consegui falar com a API agora (${esc(e.message||"tempo esgotado")}). Ela pode estar acordando no plano gratuito. Espere 1 minuto e tente de novo. As outras 6 ferramentas continuam funcionando, porque rodam no seu navegador.</div>`;
+  }
+});
+
+// ---- Conta grátis (localStorage) ----
+function hash(s){ let h=0; for(let i=0;i<s.length;i++){ h=((h<<5)-h+s.charCodeAt(i))|0; } return String(h); }
+function users(){ try{ return JSON.parse(localStorage.getItem("hiresetby_users")||"{}"); }catch{ return {}; } }
+function saveUsers(u){ localStorage.setItem("hiresetby_users",JSON.stringify(u)); }
+function refreshUser(){
+  const name=localStorage.getItem("hiresetby_session");
+  $("#userLabel").textContent=name?`Olá, ${name}`:"Conta grátis";
+  $("#accountBox").innerHTML=name
+    ? `<p>Você está logada como <b>${esc(name)}</b>.</p><button class="btn ghost" id="btnLogout">Sair</button>`
+    : `<p>Crie sua conta grátis com e-mail e senha. Sem cartão, sem plano pago. Seus dados ficam só no seu navegador.</p>
+       <label>Nome</label><input id="accName" placeholder="Seu nome">
+       <label>E-mail</label><input id="accEmail" type="email" placeholder="voce@email.com">
+       <label>Senha</label><input id="accPass" type="password" placeholder="Pelo menos 4 caracteres">
+       <div style="display:flex;gap:10px;margin-top:16px;flex-wrap:wrap"><button class="btn" id="btnSignup">✨ Criar minha conta grátis</button><button class="btn ghost" id="btnLogin">Entrar</button></div><div id="accMsg"></div>`;
+  $("#btnLogout")?.addEventListener("click",()=>{ localStorage.removeItem("hiresetby_session"); refreshUser(); });
+  $("#btnSignup")?.addEventListener("click",()=>{
+    const n=$("#accName").value.trim(), e=$("#accEmail").value.trim().toLowerCase(), p=$("#accPass").value;
+    const msg=$("#accMsg");
+    if(!n||!e||p.length<4){ msg.innerHTML=`<div class="note">Preencha nome, e-mail e uma senha com pelo menos 4 caracteres.</div>`; return; }
+    const u=users(); if(u[e]){ msg.innerHTML=`<div class="note">Já existe uma conta com esse e-mail. Tente entrar.</div>`; return; }
+    u[e]={name:n,hash:hash(p)}; saveUsers(u); localStorage.setItem("hiresetby_session",n); refreshUser();
+  });
+  $("#btnLogin")?.addEventListener("click",()=>{
+    const e=$("#accEmail").value.trim().toLowerCase(), p=$("#accPass").value;
+    const u=users()[e]; const msg=$("#accMsg");
+    if(u&&u.hash===hash(p)){ localStorage.setItem("hiresetby_session",u.name); refreshUser(); }
+    else if(msg) msg.innerHTML=`<div class="note">E-mail ou senha incorretos.</div>`;
+  });
+}
+refreshUser(); renderKanban();
