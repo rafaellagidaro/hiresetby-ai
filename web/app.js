@@ -120,13 +120,38 @@ $("#btnMatch")?.addEventListener("click", ()=>{
   ring($("#ring1"),score);
   $("#btnDownloadMatch").classList.remove("hidden");
   $("#btnDownloadMatch").onclick=()=>{
-    const name=localStorage.getItem("hiresetby_session")||"";
+    // Ordem do nome: 1) campo digitado, 2) primeira linha do curriculo
+    // colado, quando parece nome de pessoa, 3) conta logada, 4) em branco.
+    // Nunca inventa um nome, e nunca bloqueia o download por falta dele.
+    const name=($("#cvName")?.value||"").trim()
+      || extractNameFromCv(cv)
+      || (localStorage.getItem("hiresetby_session")||"").trim();
     const jobTitle=job.split("\n")[0].trim().slice(0,80);
-    downloadDoc(buildCurriculoDoc({name, objective:jobTitle, summary:cv, found}),"Curriculo.doc");
+    downloadDoc(buildCurriculoDoc({name, objective:jobTitle, summary:cv, found}), slugifyName(name));
   };
 });
 function download(text,name){
   const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([text],{type:"text/plain"})); a.download=name; a.click(); URL.revokeObjectURL(a.href);
+}
+// Nome do arquivo a partir do nome da pessoa, sem espacos nem acentos.
+// Ex.: "Bruna Rafaela Gidaro dos Santos" -> "Curriculo-Bruna-Rafaela-Gidaro-dos-Santos.doc"
+function slugifyName(name){
+  const s=(name||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-zA-Z0-9]+/g,"-").replace(/^-+|-+$/g,"");
+  return s?`Curriculo-${s}.doc`:"Curriculo.doc";
+}
+// Extrai o nome da primeira linha do curriculo colado, quando ela parece
+// um nome de pessoa: 2 a 5 palavras capitalizadas, sem numeros e sem
+// palavras de cargo ou de secao. Ex.: "Bruna Rafaela Gidaro dos Santos".
+function extractNameFromCv(cv){
+  const first=((cv||"").split("\n").map(l=>l.trim()).find(l=>l)||"").replace(/[|•\-–—]+.*$/,"").trim();
+  const words=first.split(/\s+/).filter(Boolean);
+  // 2 a 5 palavras: o nome completo dela tem 5 ("Bruna Rafaela Gidaro
+  // dos Santos"). Conectores minusculos ("dos", "da", "de", "do") contam
+  // como parte do nome, nao como palavra de cargo.
+  if(words.length<2||words.length>5) return "";
+  const bad=/^(curriculo|curriculum|analista|assistente|desenvolvedor|estudante|resumo|objetivo|perfil|contato|dados|pessoais)$/i;
+  if(words.some(w=>bad.test(w)||/\d/.test(w)||!(/^[A-ZÀ-Ú][a-zà-ú]+$/.test(w)||/^(dos|das|do|da|de)$/.test(w)))) return "";
+  return words.join(" ");
 }
 
 // ---- Baixar currículo (.doc, Word, só no navegador) ----
@@ -161,6 +186,7 @@ function downloadDoc(html,name){
 
 // ---- Assistente guiado ----
 const QUESTIONS=[
+ {key:"nome",q:"Qual seu nome completo?",ph:"Ex.: Bruna Rafaela Gidaro dos Santos"},
  {key:"cargo",q:"Qual cargo você quer?",ph:"Ex.: Analista de Dados Júnior"},
  {key:"experiencia",q:"Qual sua experiência mais forte pra essa vaga?",ph:"Conte em 1 ou 2 frases, com resultado se tiver."},
  {key:"habilidades",q:"Quais habilidades você já tem que a vaga pede?",ph:"Ex.: SQL, Python, Power BI, atendimento"},
@@ -204,7 +230,10 @@ function renderStep(){
       <button class="btn" id="botDownloadCV" style="margin-top:10px">⬇️ Baixar currículo</button>`;
       $("#botDownload").onclick=()=>download(resumo,"resumo-adaptado.txt");
       $("#botDownloadCV").onclick=()=>{
-        const name=localStorage.getItem("hiresetby_session")||"";
+        // Ordem do nome: 1) nome digitado na primeira pergunta do
+        // assistente, 2) conta logada, 3) em branco. Sem nome, baixa
+        // mesmo assim, com o titulo em branco, nunca com nome de teste.
+        const name=(answers.nome||"").trim()||(localStorage.getItem("hiresetby_session")||"").trim();
         downloadDoc(buildCurriculoDoc({
           name,
           objective:answers.cargo||"",
@@ -213,7 +242,7 @@ function renderStep(){
           experience:answers.experiencia||"",
           education:answers.formacao||"",
           found
-        }),"Curriculo.doc");
+        }), slugifyName(name));
       };
     };
     $("#botRestart").onclick=()=>{ step=0; Object.keys(answers).forEach(k=>delete answers[k]); $("#botResult").innerHTML=""; renderStep(); };
