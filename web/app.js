@@ -188,6 +188,7 @@ $("#btnMatch")?.addEventListener("click", ()=>{
   };
   setLoading(btn,false);
   showToast(`Análise pronta: ${score}% de match.`);
+  try{ localStorage.setItem("hiresetby_last_match", JSON.stringify({score, date:new Date().toISOString()})); }catch{}
   },600);
 });
 function download(text,name){
@@ -1125,6 +1126,396 @@ $("#btnPredict")?.addEventListener("click", async ()=>{
     }
   }
 });
+
+// ---- Pedrinho, chatbot assistente Hiresetby (regras, sem API externa) ----
+// Responde só com o que o produto faz e com o que a pessoa digitou.
+// Nunca inventa nota, empresa, experiência ou vaga: quando não há
+// análise feita, o bot diz que precisa do currículo e da vaga no
+// Verificador primeiro. Histórico: últimas 20 mensagens, no navegador.
+const CHAT_KEY="hiresetby_chat";
+const CHAT_CHIPS=[
+  {label:"Como funciona o Verificador?", text:"Como funciona o Verificador?"},
+  {label:"Como melhorar meu match?", text:"Como melhorar meu match?"},
+  {label:"Me ajuda com a entrevista", text:"Me ajuda com a entrevista"},
+  {label:"O que é a Previsão?", text:"O que é a Previsão?"},
+  {label:"Colar meu currículo e a vaga", text:"Quero colar meu currículo e a vaga"},
+  {label:"Melhorar meu currículo com o Pedrinho", text:"Quero melhorar meu currículo com o Pedrinho"},
+];
+function lastMatchScore(){
+  try{
+    const raw=localStorage.getItem("hiresetby_last_match");
+    if(!raw) return null;
+    const d=JSON.parse(raw);
+    return (typeof d.score==="number")?d.score:null;
+  }catch{ return null; }
+}
+// Contexto colado no chat: currículo e vaga, nota, o que combina e o
+// que falta. Fica no navegador, para o Pedrinho responder perguntas
+// sobre eles depois, sem inventar nada.
+const CHAT_CTX_KEY="hiresetby_chat_context";
+function getChatContext(){
+  try{ const d=JSON.parse(localStorage.getItem(CHAT_CTX_KEY)||"null"); return d&&d.cv&&d.job?d:null; }catch{ return null; }
+}
+function saveChatContext(ctx){
+  try{ if(ctx) localStorage.setItem(CHAT_CTX_KEY,JSON.stringify(ctx)); else localStorage.removeItem(CHAT_CTX_KEY); }catch{}
+}
+let chatFlow=null; // null | "awaitCv" | "awaitJob"
+const CHAT_TOOL_LINKS=[
+  {label:"Abrir o Verificador", view:"verificador"},
+  {label:"Gerar carta", view:"carta"},
+  {label:"Treinar entrevista", view:"carta"},
+  {label:"Ver vagas", view:"vagas"},
+];
+// Roda o matchScore existente sobre o currículo e a vaga colados no
+// chat e devolve a resposta completa, sem inventar experiência.
+function chatMatchReply(cv, job){
+  const {score,found,missing}=matchScore(cv,job);
+  const ctx={cv,job,score,found,missing,date:new Date().toISOString()};
+  saveChatContext(ctx);
+  const steps=[];
+  if(missing.length) steps.push("Inclua no currículo, se você já tiver: "+missing.slice(0,3).join(", ")+". Só inclua o que é real, não invente.");
+  else steps.push("Seu currículo já cobre as palavras da vaga. Revise os resultados com números, para ficar mais forte.");
+  steps.push("Descreva um resultado por experiência, com número quando tiver, por exemplo entregas, prazos ou métricas.");
+  steps.push("Use o botão Adapte o currículo pra vaga, no Verificador, para gerar o currículo novo com o match recalculado.");
+  const text="Seu match com essa vaga é "+score+" de 100.\n"
+    +"Já combina: "+(found.length?found.join(", "):"Nada ainda.")+"\n"
+    +"Falta no currículo: "+(missing.length?missing.join(", "):"Nada, tudo certo.")+"\n"
+    +"Próximos passos:\n1. "+steps[0]+"\n2. "+steps[1]+"\n3. "+steps[2];
+  return {text, links:CHAT_TOOL_LINKS};
+}
+// Apresentação curta só com o texto colado: nome da primeira linha,
+// habilidades que combinam e a primeira frase real do currículo.
+function chatIntroFromContext(){
+  const ctx=getChatContext(); if(!ctx) return null;
+  const name=extractNameFromCv(ctx.cv)||"";
+  const first=(cvSentences(ctx.cv)[0]||"").trim();
+  const skills=ctx.found.slice(0,4).join(", ");
+  let intro="Pode falar assim: ";
+  if(name) intro+="Olá, eu sou "+name+". ";
+  else intro+="Olá. ";
+  if(skills) intro+="Tenho experiência com "+skills+". ";
+  if(first) intro+=first+" ";
+  intro+="É por isso que essa vaga faz sentido para mim.";
+  return intro;
+}
+// Entrevista guiada do Pedrinho para melhorar o currículo.
+// 3 perguntas, uma por vez, só com o que está no currículo e na vaga
+// colados no chat. Cada resposta vira uma sugestão de bullet que usa
+// SÓ o que a pessoa disse, com resultado ou número quando ela deu.
+// No fim, o match é recalculado com os bullets sugeridos, para mostrar
+// quanto ele subiria se a pessoa incluir de verdade o que disse.
+let chatInterview=null; // {step, questions:[{q,kind,ref}], answers:[], bullets:[]}
+function chatJobTitleFromCv(cv){
+  const exp=extractSection(cv,/experiencia/i);
+  const lines=(exp||cv||"").split("\n").map(l=>l.trim()).filter(Boolean);
+  const title=lines.find(l=>/\|/.test(l) && /\d{2}\/\d{4}/.test(l)) || lines[0] || "";
+  return title.replace(/\s*\|.*$/,"").trim() || "";
+}
+function buildInterviewQuestions(ctx){
+  const qs=[];
+  const title=chatJobTitleFromCv(ctx.cv);
+  if(title) qs.push({q:"O que você fez na "+title+"?", kind:"duties", ref:title});
+  else {
+    const first=(cvSentences(ctx.cv)[0]||"").trim();
+    qs.push({q:first?"Você mencionou: \""+first.slice(0,120)+"\". O que você fez aí, na prática?":"Qual foi sua experiência mais forte do currículo?", kind:"duties", ref:"sua experiência"});
+  }
+  qs.push({q:"Qual resultado você teve aí? Pode me dar um número, se tiver.", kind:"result", ref:title||"sua experiência"});
+  if(ctx.missing.length) qs.push({q:"Você já usou "+ctx.missing[0]+"? Se sim, me conta como.", kind:"missing", ref:ctx.missing[0]});
+  else if(ctx.found.length) qs.push({q:"Você domina "+ctx.found[0]+". Me conta um exemplo de quando você usou isso.", kind:"missing", ref:ctx.found[0]});
+  else qs.push({q:"Qual habilidade da vaga você mais domina? Me conta um exemplo.", kind:"missing", ref:""});
+  return qs.slice(0,3);
+}
+function chatBulletFor(q, answer){
+  const a=(answer||"").trim();
+  const no=/^(nao|não|nunca|nao usei|não usei|nao tenho|não tenho)\b/i.test(a);
+  if(q.kind==="missing" && no) return {bullet:"", note:"Anotado, não vou sugerir incluir "+q.ref+", porque você disse que não usou. Não inclua no currículo."};
+  const clean=a.replace(/\s+/g," ").replace(/\.+$/,"");
+  const text=clean?clean.charAt(0).toUpperCase()+clean.slice(1)+".":"";
+  return {bullet:text, note:""};
+}
+// Currículo final da entrevista, pronto para baixar ou copiar.
+// cvData vem de buildAdaptedCV (só fatos do CV colado) com os bullets
+// sugeridos anexados à experiência. O nome vem da primeira linha do
+// currículo colado, nunca inventado.
+let chatInterviewFinal=null;
+function chatBuildFinalCv(){
+  const ctx=getChatContext(); if(!ctx) return null;
+  const bullets=chatInterview?chatInterview.bullets.filter(Boolean):[];
+  const name=extractNameFromCv(ctx.cv)||"";
+  const cvData=buildAdaptedCV(ctx.cv,ctx.job,ctx.found,ctx.missing,name);
+  // Sem cabeçalho "Experiência" no texto colado, o emprego não entra
+  // na seção: usa a linha do cargo com empresa e datas, que é real.
+  if(!cvData.experience){
+    const line=(ctx.cv||"").split("\n").map(l=>l.trim()).find(l=>/\|/.test(l) && /\d{2}\/\d{4}/.test(l)) || "";
+    if(line) cvData.experience=line;
+  }
+  if(bullets.length) cvData.experience=((cvData.experience||"")+"\n"+bullets.join("\n")).trim();
+  return {cvData, plainText:adaptedCVText(cvData), name, template:"classico"};
+}
+function chatDownloadCv(){
+  const f=chatInterviewFinal; if(!f) return;
+  downloadDoc(buildCurriculoDoc(f.cvData), slugifyName(f.name));
+  showToast("Currículo baixado em .doc.");
+}
+// PDF = impressão do navegador, igual ao fluxo do Verificador: a
+// prévia do currículo é marcada com .cv-printing e o window.print
+// abre a janela, onde a pessoa escolhe "Salvar como PDF". O modelo
+// é o que a pessoa escolheu no chat (Clássico, Moderno ou Compacto).
+function chatDownloadPdf(){
+  const f=chatInterviewFinal; if(!f) return;
+  const prev=document.createElement("div");
+  prev.id="chatCvPrint";
+  prev.className="cv-preview tpl-"+(f.template||"classico")+" cv-printing";
+  prev.style.cssText="position:fixed;left:-9999px;top:0;width:800px;";
+  prev.innerHTML=cvPreviewHTML(f.cvData);
+  document.body.appendChild(prev);
+  const cleanup=()=>{ const el=document.getElementById("chatCvPrint"); if(el) el.remove(); };
+  window.addEventListener("afterprint", cleanup, {once:true});
+  // Se o navegador não disparar afterprint, tira a prévia depois de um tempo.
+  setTimeout(cleanup, 60000);
+  showToast("Janela de impressão aberta. Escolha Salvar como PDF.");
+  window.print();
+}
+async function chatCopyCv(){
+  const f=chatInterviewFinal; if(!f) return;
+  try{
+    if(!navigator.clipboard || !navigator.clipboard.writeText) throw new Error("clipboard indisponivel");
+    await navigator.clipboard.writeText(f.plainText);
+    showToast("Currículo copiado.");
+  }catch{
+    chatAdd("bot","Não consegui copiar automaticamente neste navegador. Use o botão Baixar currículo (.doc) para baixar o arquivo, ou copie o texto pela ferramenta Verificador.");
+  }
+}
+function chatInterviewSummary(){
+  const ctx=getChatContext();
+  const bullets=chatInterview.bullets.filter(Boolean);
+  let text="Pronto, terminamos. Aqui estão os bullets sugeridos para o currículo, só com o que você me disse, para copiar:\n"
+    +(bullets.length?bullets.map(b=>"• "+b).join("\n"):"Nenhum bullet novo, porque você disse que não usou o que faltava.")+"\n";
+  if(ctx){
+    const newCv=ctx.cv+"\n"+bullets.join("\n");
+    const ns=matchScore(newCv,ctx.job).score;
+    text+="Seu match era "+ctx.score+" de 100. Com esses bullets incluídos de verdade, ele iria para "+ns+" de 100. Só inclua o que é real, o número é uma estimativa com o que você disse.";
+  }
+  chatInterviewFinal=chatBuildFinalCv();
+  text+="\n\nQuer que eu transforme tudo num currículo pronto? São 3 jeitos: .doc para editar depois, PDF para enviar pronto, e Copiar para colar no Docs ou onde quiser. Escolha o modelo e o botão abaixo.";
+  return {text, links:CHAT_TOOL_LINKS};
+}
+function chatAnswerFor(rawText){
+  const t=normText(rawText||"");
+  const has=(...ws)=>ws.some(w=>t.includes(w));
+  const go=(text,view,label)=>({text,go:view,goLabel:label||"Abrir ferramenta"});
+  // saudação
+  // saudação (palavra inteira: "reais" contém "eai", não é saudação)
+  if(/\b(ola|oi|hey|eai)\b/.test(t)||has("bom dia","boa tarde","boa noite")) return {text:"Olá! Posso explicar cada ferramenta, ajudar com currículo, match, carta, entrevista, organizador e vagas. O que você quer fazer primeiro?"};
+  // colar currículo e vaga no chat: Pedrinho pede em ordem, primeiro
+  // o currículo, depois a vaga, e analisa aqui mesmo.
+  if(has("colar meu curriculo","colar curriculo","colar meu cv","colar o curriculo","analisar meu curriculo","quero colar meu curriculo")) return {text:"Vamos lá, eu analiso aqui mesmo. Cola seu currículo aqui, pode colar o texto inteiro.", flow:"awaitCv"};
+  // entrevista guiada para melhorar o currículo
+  if(has("melhorar meu curriculo com o pedrinho","melhorar meu curriculo","entrevista para melhorar","entrevista do pedrinho")){
+    const c0=getChatContext();
+    if(!c0) return {text:"Para eu te entrevistar, primeiro cola seu currículo e a vaga aqui no chat. Vamos começar pelo currículo, cola ele aqui.", flow:"awaitCv"};
+    chatInterview={step:0, questions:buildInterviewQuestions(c0), answers:[], bullets:[]};
+    return {text:"Vamos melhorar seu currículo juntos, são 3 perguntas. Pergunta 1 de 3: "+chatInterview.questions[0].q};
+  }
+  // perguntas sobre o currículo e a vaga já colados no chat
+  const ctx=getChatContext();
+  if(ctx){
+    if(has("o que falta","o que esta faltando","falta no meu curriculo","o que falta no meu curriculo")) return {text:"No seu currículo colado aqui, falta: "+(ctx.missing.length?ctx.missing.join(", "):"Nada, tudo certo.")+" Já combina: "+(ctx.found.length?ctx.found.join(", "):"Nada ainda.")+" Seu match é "+ctx.score+" de 100.", links:CHAT_TOOL_LINKS};
+    if(has("me apresentar","me apresente","apresentacao","como me apresentar")) return {text:chatIntroFromContext()||"Ainda não tenho seu currículo e a vaga colados aqui. Cola os dois que eu monto sua apresentação com o que está neles.", links:CHAT_TOOL_LINKS};
+    if(has("melhorar meu match","aumentar o match","subir o match","melhorar o match","match baixo")){
+      const miss=ctx.missing.slice(0,3).join(", ");
+      return {text:"Seu match aqui no chat é "+ctx.score+" de 100. Para melhorar: 1. Inclua no currículo, se você já tiver: "+(miss||"nada, o currículo já cobre a vaga")+". 2. Descreva um resultado por experiência, com número. 3. Use o botão Adapte o currículo pra vaga, no Verificador, e rode a análise de novo.", links:CHAT_TOOL_LINKS};
+    }
+    if(has("qual meu match","meu match","minha nota","qual a minha nota")) return {text:"Seu match aqui no chat é "+ctx.score+" de 100. Já combina: "+(ctx.found.length?ctx.found.join(", "):"Nada ainda.")+" Falta: "+(ctx.missing.length?ctx.missing.join(", "):"Nada.")+" Quer que eu diga os próximos passos para melhorar?", links:CHAT_TOOL_LINKS};
+  }
+  // preço
+  if(has("preco","valor","pago","pagar","plano","assinatura","gratis","custa","custo")) return {text:"Tudo aqui é grátis, sem cartão e sem plano pago. As 7 ferramentas, Verificador, Assistente, Vagas, Organizador, Carta, Simulado e Previsão, são gratuitas."};
+  // privacidade
+  if(has("privacidade","dados","seguranca","vendem","lgpd","meus dados","apagar")) return {text:"Seus dados ficam no seu navegador. A análise do currículo roda no navegador e nada é enviado para um servidor nosso, exceto a Previsão, que usa a API pública do projeto. Você pode apagar a conta e limpar o organizador quando quiser."};
+  // humano
+  if(has("humano","atendente","falar com","suporte","ajuda humana","alguem")) return {text:"Não há atendimento humano aqui, eu sou o Pedrinho, assistente automático do site. Mas posso te guiar na ferramenta certa, me diga o que você precisa: currículo, match, carta ou entrevista?"};
+  // previsão
+  if(has("previsao","xgboost","prever","resposta","respondido","ignorado")) return go("A Previsão usa um modelo XGBoost que prevê se um candidato tende a responder ou ser ignorado, a partir de 3 variáveis: tempo de resposta em dias, se houve feedback e o score do currículo. É um exemplo com uma base pequena, não um modelo de churn com milhares de clientes, então use como referência, não como garantia.","previsao","Abrir Previsão");
+  // match: o que é / melhorar / minha nota
+  if(has("melhorar meu match","aumentar o match","subir o match","melhorar o match","match baixo")){
+    const s=lastMatchScore();
+    const base=s===null?"":"Sua última análise no Verificador foi "+s+" de 100. ";
+    return go(base+"Para melhorar o match, use as palavras exatas da vaga no currículo, com o mesmo nome da ferramenta, por exemplo SQL, Python e Power BI. Descreva um resultado por experiência, com número quando tiver, e use títulos claros: Resumo, Experiência, Habilidades e Formação. Depois rode a análise de novo e use o botão Adapte o currículo pra vaga.","verificador","Abrir Verificador");
+  }
+  if(has("match","nota","pontuacao","pontuacao")){
+    const s=lastMatchScore();
+    if(s===null) return go("Ainda não há uma análise feita neste navegador, então não tenho uma nota para mostrar. Cole seu currículo e a vaga no Verificador e clique em Analisar match, depois volte aqui que eu comento o resultado.","verificador","Abrir Verificador");
+    return go("Sua última análise no Verificador foi "+s+" de 100. A partir de 80 já é um bom match. Se quiser melhorar, use as palavras exatas da vaga e rode a análise de novo.","verificador","Ver minha análise");
+  }
+  if(has("por que falta","falta","faltando","palavra falta","nao combina")) return {text:"Uma palavra aparece como faltando quando ela está na vaga e não foi encontrada no texto do currículo, com o mesmo nome. Vale checar se você usa outro nome para a mesma ferramenta, ou se a habilidade está só em um arquivo e não no texto colado. Só inclua uma palavra se você realmente tiver essa experiência ou ferramenta, não invente."};
+  // entrevista / simulado
+  if(has("entrevista","simulado","pergunta de entrevista","preparar para entrevista","me ajuda com a entrevista")) return go("O Simulado fica na ferramenta Carta e Entrevista. Cole seu currículo e a vaga, ou preencha cargo e experiência, e clique em Gerar simulado de entrevista. São 5 perguntas geradas só com o que você digitou, cada uma com dica e espaço para responder, e a resposta fica salva no navegador.","carta","Abrir Carta e Entrevista");
+  // carta
+  if(has("carta","apresentacao")) return go("A Carta de apresentação fica na ferramenta Carta e Entrevista. Preencha nome, cargo, empresa e sua experiência mais relevante, e clique em Gerar carta. Dá para baixar em texto e gerar o simulado junto.","carta","Abrir Carta");
+  // organizador
+  if(has("organizador","kanban","candidatura","acompanhar","organizar")) return go("O Organizador é um quadro Kanban com 6 etapas: Sugestões, Preparação, Entrevista, Proposta, Oferta e Rejeitado. Você adiciona empresa e cargo, com data da candidatura, data da entrevista, anotações e o link do CV ou da carta, e move o cartão com as setas. Tudo fica salvo no seu navegador.","organizador","Abrir Organizador");
+  // vagas reais
+  if(has("vagas reais","vaga real","buscar vaga","buscar vagas","onde tem vaga","emprego")) return go("Na ferramenta Vagas você busca vagas reais em aberto nas APIs públicas gratuitas Arbeitnow e Remotive, sem chave. Digite o cargo ou as tecnologias, por exemplo analista de dados júnior, python, sql, e clique em Buscar vagas reais. Cada vaga mostra empresa, local, data, fonte, link original e match com o seu currículo.","vagas","Buscar vagas reais");
+  // vagas ranking
+  if(has("ranquear","ranking","qual vaga","comparar vaga")) return go("Na ferramenta Vagas, cole seu currículo e até 3 vagas, uma em cada campo, e clique em Ranquear vagas coladas. O site ordena por match e mostra o que combina e o que falta em cada uma.","vagas","Abrir Vagas");
+  // verificador / como funciona
+  if(has("verificador","ats","como funciona","como usar","ajuda","help","o que voce faz","o que vc faz","o que faz")) return go("O Verificador ATS compara seu currículo com a vaga e dá uma nota de 0 a 100, com Abrangência, Estrutura e Clareza, e mostra o que já combina e o que falta. Cole o currículo em texto ou envie o PDF, cole a vaga e clique em Analisar match. Depois dá para baixar o currículo e adaptar para a vaga.","verificador","Abrir Verificador");
+  // assistente guiado
+  if(has("assistente","resumo","resumo adaptado","adaptar curriculo","adaptar o curriculo")) return go("O Assistente de currículo faz uma pergunta por vez, são 6 perguntas e a vaga no fim, e gera um resumo adaptado, com checklist ATS, match das respostas e download do currículo em .doc ou PDF, nos modelos Clássico, Moderno e Compacto.","assistente","Abrir Assistente");
+  // conta
+  if(has("conta","login","entrar","cadastro","criar conta","senha")) return go("A conta é grátis, só com e-mail e senha, sem Google, sem LinkedIn e sem cartão. Você pode usar tudo sem conta, ela só guarda sua sessão no seu navegador.","conta","Abrir Conta grátis");
+  // currículo: ATS, palavras-chave, resultados, formatação
+  if(has("palavra-chave","palavras-chave","palavras chave","keyword")) return {text:"O ATS procura as palavras exatas da vaga no seu currículo. Use o mesmo nome que a vaga usa, por exemplo Power BI e não só BI, e coloque as ferramentas nas habilidades e também dentro das experiências, onde você usou cada uma."};
+  if(has("resultado","numero","numeros","metricas")) return {text:"Coloque um resultado por experiência, com número quando tiver, por exemplo: aumento de vendas em 20%, ou painel em Power BI usado pela diretoria. Resultado com número mostra impacto, não só tarefa."};
+  if(has("formatacao","formato","modelo","template","curriculo")) return go("Para o ATS, use títulos claros, Resumo, Experiência, Habilidades e Formação, sem tabelas, imagens ou colunas. Aqui você baixa o currículo nos modelos Clássico, Moderno e Compacto, em .doc ou PDF, só com o que já está no seu currículo.","verificador","Abrir Verificador");
+  // fallback honesto
+  return {text:"Não sei responder isso aqui, mas posso ajudar com o Verificador, o match, o currículo, a carta, a entrevista, o organizador, as vagas reais e a Previsão. O que você quer fazer?"};
+}
+function loadChat(){
+  try{ const raw=JSON.parse(localStorage.getItem(CHAT_KEY)||"[]"); return Array.isArray(raw)?raw.slice(-20):[]; }catch{ return []; }
+}
+function saveChat(msgs){
+  try{ localStorage.setItem(CHAT_KEY,JSON.stringify(msgs.slice(-20))); }catch{}
+}
+let chatMsgs=loadChat();
+function chatRender(){
+  const box=$("#chatMessages"); if(!box) return;
+  box.innerHTML=chatMsgs.map(m=>`<div class="chat-msg ${m.role}">${esc(m.text)}</div>`).join("");
+  box.scrollTop=box.scrollHeight;
+}
+function chatAdd(role,text){
+  chatMsgs=[...chatMsgs,{role,text}].slice(-20);
+  saveChat(chatMsgs); chatRender();
+}
+function chatGreet(){
+  chatAdd("bot","Oi, eu sou o Pedrinho. Como posso te ajudar?");
+}
+function chatRenderFinalActions(){
+  const box2=$("#chatMessages");
+  const wrap=document.createElement("div"); wrap.className="chat-go";
+  const label=document.createElement("label");
+  label.textContent="Modelo do currículo:";
+  label.style.cssText="font-size:13px;font-weight:700;color:#cbd5e1;align-self:center";
+  const sel=document.createElement("select");
+  sel.id="chatTemplate"; sel.setAttribute("aria-label","Modelo do currículo");
+  sel.style.cssText="width:auto;min-height:40px;padding:8px 10px;font-size:13px";
+  sel.innerHTML=`<option value="classico">Clássico</option><option value="moderno">Moderno</option><option value="compacto">Compacto</option>`;
+  sel.addEventListener("change",()=>{ if(chatInterviewFinal) chatInterviewFinal.template=sel.value; });
+  wrap.appendChild(label); wrap.appendChild(sel);
+  [
+    {label:"Baixar currículo (.doc)", fn:chatDownloadCv},
+    {label:"Baixar em PDF", fn:chatDownloadPdf},
+    {label:"Copiar currículo", fn:chatCopyCv},
+  ].forEach(a=>{
+    const btn=document.createElement("button"); btn.type="button"; btn.textContent=a.label;
+    btn.addEventListener("click",()=>a.fn());
+    wrap.appendChild(btn);
+  });
+  box2.appendChild(wrap); box2.scrollTop=box2.scrollHeight;
+}
+function chatRenderActions(actions){
+  const box2=$("#chatMessages");
+  const wrap=document.createElement("div"); wrap.className="chat-go";
+  (actions||[]).forEach(a=>{
+    const btn=document.createElement("button"); btn.type="button"; btn.textContent=a.label;
+    btn.addEventListener("click",()=>a.fn());
+    wrap.appendChild(btn);
+  });
+  box2.appendChild(wrap); box2.scrollTop=box2.scrollHeight;
+}
+function chatRenderLinks(links){
+  const box2=$("#chatMessages");
+  const wrap=document.createElement("div"); wrap.className="chat-go";
+  (links||[]).forEach(l=>{
+    const btn=document.createElement("button"); btn.type="button"; btn.textContent=l.label;
+    btn.addEventListener("click",()=>{ show(l.view); toggleChat(false); });
+    wrap.appendChild(btn);
+  });
+  box2.appendChild(wrap); box2.scrollTop=box2.scrollHeight;
+}
+function chatSend(text){
+  const msg=(text||"").trim(); if(!msg) return;
+  chatAdd("user",msg);
+  const box=$("#chatMessages");
+  const typing=document.createElement("div");
+  typing.className="chat-msg bot typing"; typing.setAttribute("aria-label","Pedrinho digitando");
+  typing.innerHTML="<i></i><i></i><i></i>";
+  box.appendChild(typing); box.scrollTop=box.scrollHeight;
+  setTimeout(()=>{
+    typing.remove();
+    // entrevista guiada: a mensagem é a resposta da pergunta atual
+    const cancel=/^(cancelar|parar|desistir|esquecer)$/.test(normText(msg));
+    if(cancel && chatInterview){ chatInterview=null; chatAdd("bot","Tudo bem, parei a entrevista. Os bullets que já sugeri continuam acima, e você pode recomeçar quando quiser."); return; }
+    if(chatInterview){
+      const q=chatInterview.questions[chatInterview.step];
+      chatInterview.answers.push(msg);
+      const sug=chatBulletFor(q,msg);
+      if(sug.bullet) chatInterview.bullets.push(sug.bullet);
+      chatInterview.step++;
+      if(chatInterview.step<chatInterview.questions.length){
+        const next=chatInterview.questions[chatInterview.step];
+        const fb=sug.bullet?("Sugestão para o currículo: • "+sug.bullet+"\n\n"):((sug.note||"")+"\n\n");
+        chatAdd("bot",fb+"Pergunta "+(chatInterview.step+1)+" de "+chatInterview.questions.length+": "+next.q);
+      } else {
+        const last=sug.bullet?("Sugestão para o currículo: • "+sug.bullet+"\n\n"):((sug.note||"")+"\n\n");
+        const fin=chatInterviewSummary();
+        chatInterview=null;
+        chatAdd("bot",last+fin.text);
+        chatRenderFinalActions();
+        chatRenderLinks(fin.links);
+      }
+      return;
+    }
+    // fluxo de colar currículo e vaga, em ordem
+    const cancel2=cancel;
+    if(cancel2 && chatFlow){ chatFlow=null; chatAdd("bot","Tudo bem, cancelei. Quando quiser, é só pedir para colar o currículo e a vaga de novo."); return; }
+    if(chatFlow==="awaitCv"){
+      saveChatContext({cv:msg, job:"", score:0, found:[], missing:[], date:new Date().toISOString()});
+      chatFlow="awaitJob";
+      chatAdd("bot","Recebi seu currículo. Agora cola a vaga, pode colar a descrição inteira.");
+      return;
+    }
+    if(chatFlow==="awaitJob"){
+      let cv="";
+      try{ cv=(JSON.parse(localStorage.getItem(CHAT_CTX_KEY)||"{}").cv)||""; }catch{}
+      chatFlow=null;
+      const ans=chatMatchReply(cv||msg,msg);
+      chatAdd("bot",ans.text);
+      chatRenderLinks(ans.links);
+      return;
+    }
+    const ans=chatAnswerFor(msg);
+    if(ans.flow) chatFlow=ans.flow;
+    chatAdd("bot",ans.text);
+    if(ans.links) chatRenderLinks(ans.links);
+    else if(ans.go) chatRenderLinks([{label:ans.goLabel||"Abrir ferramenta", view:ans.go}]);
+  },600);
+}
+function toggleChat(open){
+  const panel=$("#chatPanel"), fab=$("#chatFab");
+  const willOpen=open!==undefined?open:panel.classList.contains("hidden");
+  panel.classList.toggle("hidden",!willOpen);
+  fab.setAttribute("aria-expanded",String(willOpen));
+  if(willOpen){ chatRender(); $("#chatInput")?.focus(); }
+}
+$("#chatFab")?.addEventListener("click",()=>toggleChat());
+$("#chatClose")?.addEventListener("click",()=>toggleChat(false));
+$("#chatClear")?.addEventListener("click",()=>{
+  chatMsgs=[]; saveChat(chatMsgs); saveChatContext(null); chatFlow=null; chatInterview=null; chatInterviewFinal=null; chatGreet();
+});
+$("#chatSend")?.addEventListener("click",()=>{ const i=$("#chatInput"); chatSend(i.value); i.value=""; i.focus(); });
+$("#chatInput")?.addEventListener("keydown",e=>{ if(e.key==="Enter"){ e.preventDefault(); $("#chatSend").click(); } });
+(function renderChatChips(){
+  const box=$("#chatChips"); if(!box) return;
+  box.innerHTML="";
+  CHAT_CHIPS.forEach(c=>{
+    const b=document.createElement("button"); b.type="button"; b.textContent=c.label;
+    b.addEventListener("click",()=>chatSend(c.text));
+    box.appendChild(b);
+  });
+})();
+if(!chatMsgs.length) chatGreet(); else chatRender();
+if(typeof window!=="undefined"){ window.__chatbot={answerFor:chatAnswerFor,send:chatSend,load:loadChat,lastMatch:lastMatchScore,CHAT_KEY,getContext:getChatContext,matchReply:chatMatchReply,buildInterview:buildInterviewQuestions,getInterview:()=>chatInterview,getFinalCv:()=>chatInterviewFinal,downloadCv:chatDownloadCv,copyCv:chatCopyCv,downloadPdf:chatDownloadPdf}; }
 
 // ---- Conta grátis (localStorage) ----
 function hash(s){ let h=0; for(let i=0;i<s.length;i++){ h=((h<<5)-h+s.charCodeAt(i))|0; } return String(h); }

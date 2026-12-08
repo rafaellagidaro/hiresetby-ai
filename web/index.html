@@ -308,6 +308,22 @@
   <p class="footer-note">Aviso honesto: o modelo de previsão é um exemplo com 3 variáveis e uma base pequena, não um modelo de churn com milhares de clientes. As ferramentas de currículo rodam no seu navegador e são gratuitas.</p>
 </footer>
 </div>
+<button id="chatFab" class="chat-fab" aria-label="Falar com o Pedrinho" title="Falar com o Pedrinho" aria-expanded="false">💬</button>
+<section id="chatPanel" class="chat-panel hidden" aria-label="Pedrinho, assistente Hiresetby">
+  <header class="chat-head">
+    <div><b>Pedrinho, assistente Hiresetby</b><small>Respostas na hora, grátis</small></div>
+    <div class="chat-head-actions">
+      <button id="chatClear" class="chat-clear" title="Limpar conversa">Limpar conversa</button>
+      <button id="chatClose" class="chat-close" aria-label="Fechar assistente">✕</button>
+    </div>
+  </header>
+  <div id="chatMessages" class="chat-messages" aria-live="polite"></div>
+  <div id="chatChips" class="chat-chips"></div>
+  <div class="chat-input-row">
+    <input id="chatInput" type="text" placeholder="Pergunte sobre currículo, match, carta..." autocomplete="off" aria-label="Sua pergunta">
+    <button id="chatSend" class="btn chat-send" aria-label="Enviar pergunta">Enviar</button>
+  </div>
+</section>
 <div id="toast" role="status" aria-live="polite"></div>
 <script src="app.js"></script>
 </body>
