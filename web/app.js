@@ -188,26 +188,25 @@ $("#btnMatch")?.addEventListener("click", ()=>{
   };
   setLoading(btn,false);
   showToast(`Análise pronta: ${score}% de match.`);
-  },80);
+  },600);
 });
 function download(text,name){
   const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([text],{type:"text/plain"})); a.download=name; a.click(); URL.revokeObjectURL(a.href);
 }
 // Nome do arquivo a partir do nome da pessoa, sem espacos nem acentos.
-// Ex.: "Bruna Rafaela Gidaro dos Santos" -> "Curriculo-Bruna-Rafaela-Gidaro-dos-Santos.doc"
+// Ex.: "Maria Silva" -> "Curriculo-Maria-Silva.doc"
 function slugifyName(name){
   const s=(name||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-zA-Z0-9]+/g,"-").replace(/^-+|-+$/g,"");
   return s?`Curriculo-${s}.doc`:"Curriculo.doc";
 }
 // Extrai o nome da primeira linha do curriculo colado, quando ela parece
 // um nome de pessoa: 2 a 5 palavras capitalizadas, sem numeros e sem
-// palavras de cargo ou de secao. Ex.: "Bruna Rafaela Gidaro dos Santos".
+// palavras de cargo ou de secao. Ex.: "Maria Silva".
 function extractNameFromCv(cv){
   const first=((cv||"").split("\n").map(l=>l.trim()).find(l=>l)||"").replace(/[|•\-–—]+.*$/,"").trim();
   const words=first.split(/\s+/).filter(Boolean);
-  // 2 a 5 palavras: o nome completo dela tem 5 ("Bruna Rafaela Gidaro
-  // dos Santos"). Conectores minusculos ("dos", "da", "de", "do") contam
-  // como parte do nome, nao como palavra de cargo.
+  // 2 a 5 palavras. Conectores minusculos ("dos", "das", "do", "da", "de")
+  // contam como parte do nome, nao como palavra de cargo.
   if(words.length<2||words.length>5) return "";
   const bad=/^(curriculo|curriculum|analista|assistente|desenvolvedor|estudante|resumo|objetivo|perfil|contato|dados|pessoais)$/i;
   if(words.some(w=>bad.test(w)||/\d/.test(w)||!(/^[A-ZÀ-Ú][a-zà-ú]+$/.test(w)||/^(dos|das|do|da|de)$/.test(w)))) return "";
@@ -352,7 +351,7 @@ function buildAdaptedCV(cv, job, found, missing, name){
   });
   const experience=expScored.sort((a,b)=>b.n-a.n).map(x=>x.text).join("\n\n");
   const education=extractSection(cv,/forma|educa/i)
-    || (cvSentences(cv).find(s=>/fiap|ciência da computação|ciencia da computacao|graduação|graduacao/i.test(s))||"");
+    || (cvSentences(cv).find(s=>/ciência da computação|ciencia da computacao|graduação|graduacao/i.test(s))||"");
   return {
     name:name||"",
     contact:contactFromCv(cv),
@@ -482,12 +481,12 @@ if(typeof window!=="undefined"){
 
 // ---- Assistente guiado ----
 const QUESTIONS=[
- {key:"nome",q:"Qual seu nome completo?",ph:"Ex.: Bruna Rafaela Gidaro dos Santos"},
+ {key:"nome",q:"Qual seu nome completo?",ph:"Ex.: Maria Silva"},
  {key:"cargo",q:"Qual cargo você quer?",ph:"Ex.: Analista de Dados Júnior"},
  {key:"experiencia",q:"Qual sua experiência mais forte pra essa vaga?",ph:"Conte em 1 ou 2 frases, com resultado se tiver."},
  {key:"habilidades",q:"Quais habilidades você já tem que a vaga pede?",ph:"Ex.: SQL, Python, Power BI, atendimento"},
- {key:"resultado",q:"Qual resultado você já entregou?",ph:"Ex.: 120 assinaturas orgânicas, painel em Power BI"},
- {key:"formacao",q:"Qual sua formação?",ph:"Ex.: Ciência da Computação em andamento, FIAP"},
+ {key:"resultado",q:"Qual resultado você já entregou?",ph:"Ex.: aumento de vendas em 20%, painel em Power BI"},
+ {key:"formacao",q:"Qual sua formação?",ph:"Ex.: Graduação em andamento em Ciência da Computação"},
 ];
 let step=0; const answers={};
 function renderStep(){
@@ -515,7 +514,7 @@ function renderStep(){
       setTimeout(()=>{
       const {score,missing}=matchScore(Object.values(answers).join(" "),job);
       const {found}=matchScore(Object.values(answers).join(" "),job);
-      // evita "com experiência em Na Cloudworkers": tira o "na/no/em" inicial
+      // evita "com experiência em Na Empresa X": tira o "na/no/em" inicial
       // que a pessoa ja escreveu, e comeca a frase com maiuscula.
       let exp=(answers.experiencia||"").trim().replace(/^(na|no|em|nos|nas|de|do|da)\s+/i,"");
       exp=exp?exp.charAt(0).toUpperCase()+exp.slice(1):"Não informado";
@@ -543,7 +542,7 @@ function renderStep(){
         education:answers.formacao||"",
         found
       }, name);
-    },80);
+    },600);
     };
     $("#botRestart").onclick=()=>{ step=0; Object.keys(answers).forEach(k=>delete answers[k]); $("#botResult").innerHTML=""; renderStep(); };
   }
@@ -567,7 +566,7 @@ $("#btnRank")?.addEventListener("click", ()=>{
   out.innerHTML=res.map(r=>`<div class="card"><b>${esc(r.title)}...</b><div class="result">${r.score}% de match</div><div class="bar"><i style="width:${r.score}%"></i></div><p>Combina: ${r.found.slice(0,15).map(esc).join(", ")||"Nenhuma"}</p><p>Falta: ${r.missing.slice(0,15).map(esc).join(", ")||"Nenhuma"}</p></div>`).join("");
   setLoading(btn,false);
   showToast(`${res.length} ${res.length===1?"vaga ranqueada":"vagas ranqueadas"} por match.`);
-  },80);
+  },600);
 });
 
 // ---- Buscar vagas reais (APIs públicas gratuitas, sem chave) ----
@@ -928,37 +927,24 @@ const MOCK_EVIDENCE=[
   ["TikTok","skill",[/\btiktok\b/]],["Google Analytics","skill",[/google analytics/]],
   ["Looker","skill",[/\blooker\b/]],["Tableau","skill",[/\btableau\b/]],
   ["DAX","skill",[/\bdax\b/]],["ETL","skill",[/\betl\b/]],
-  // empresas / organizações (só as que estão no texto digitado)
-  ["Cloudworkers","company",[/\bcloudworkers\b/]],
-  ["BeChilli","company",[/\bbechilli\b/]],
-  ["GrupoRV","company",[/\bgruporv\b/]],
-  ["PTI do Brasil","company",[/\bpti do brasil\b/,/\bpti\b/]],
-  ["Olgber","company",[/\bolgber\b/]],
-  ["Wella","company",[/\bwella\b/]],
-  ["Grupo Johnson","company",[/grupo johnson/]],
+  // empresas (só as que estão no texto digitado; o nome da empresa
+  // também pode vir do campo "Empresa" do formulário da Carta)
+  ["Empresa Exemplo","company",[/\bempresa exemplo\b/]],
   // formação
-  ["FIAP","education",[/\bfiap\b/]],
   ["Ciência da Computação","education",[/ciencia da computacao/]],
   ["AWS re/Start","education",[/re\/start/,/aws re/]],
   ["Marketing Digital","education",[/marketing digital/]],
   ["USP","education",[/\busp\b/]],["Insper","education",[/\binsper\b/]],
   ["FGV","education",[/\bfgv\b/]],["IFRS","education",[/\bifrs\b/]],
-  // projetos
-  ["Hiresetby AI","project",[/\bhiresetby\b/]],
-  ["Contador de Acessos Serverless","project",[/contador de acessos/]],
-  ["Acess Drivers","project",[/acess drivers/]],
-  ["MilMatch AI","project",[/\bmilmatch\b/]],
-  ["Saúde Conectada Pro","project",[/saude conectada/]],
+  // projetos (só os descritos no texto digitado, com nomes genéricos)
+  ["Projeto de Dados","project",[/projeto de dados/]],
+  ["Projeto Pessoal","project",[/projeto pessoal/]],
   // cargos / funções
   ["Analista de Dados","role",[/analista de dados/]],
   ["Social Media","role",[/social media/]],
   ["Suporte ao Cliente","role",[/suporte ao cliente/]],
-  ["Recrutamento de Criadores","role",[/recrutamento de criadores/]],
-  ["Vistoriadora","role",[/\bvistoriadora\b/]],
-  ["Auxiliar de Inspeção","role",[/auxiliar de inspecao/]],
-  ["Auxiliar de Embalagem","role",[/auxiliar de embalagem/]],
+  ["Assistente Administrativo","role",[/assistente administrativo/]],
 ];
-// MilMatch: padrão em minúsculas, pois normText() minúscula o texto antes do teste.
 function detectInterviewEvidence(source){
   const norm=normText(source||"");
   const found=[];
@@ -1081,7 +1067,7 @@ $("#btnMock")?.addEventListener("click", ()=>{
     return;
   }
   const btn=$("#btnMock"); setLoading(btn,true,"Gerando simulado...");
-  setTimeout(()=>{ renderMockInterview(buildMockInterview(src)); setLoading(btn,false); showToast("Simulado de entrevista gerado: 5 perguntas."); },80);
+  setTimeout(()=>{ renderMockInterview(buildMockInterview(src)); setLoading(btn,false); showToast("Simulado de entrevista gerado: 5 perguntas."); },600);
 });
 
 // ---- Carta e Entrevista ----
@@ -1100,7 +1086,7 @@ $("#btnLetter")?.addEventListener("click", ()=>{
   if([src.cv,src.job,src.exp,src.cargo].join("").trim()){
     renderMockInterview(buildMockInterview(src));
   }
-  },80);
+  },600);
 });
 
 // ---- Previsão XGBoost ----
