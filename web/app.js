@@ -1381,19 +1381,83 @@ function saveChat(msgs){
   try{ localStorage.setItem(CHAT_KEY,JSON.stringify(msgs.slice(-20))); }catch{}
 }
 let chatMsgs=loadChat();
+// Blocos ao fim da conversa (chips, links de ferramenta, ações finais):
+// só os do turno atual, sempre abaixo da última mensagem, dentro da
+// área rolável, renderizados junto com as mensagens. Antes, os chips
+// ficavam fixos fora da conversa e nunca sumiam, e os botões de ação
+// eram anexados direto ao DOM e apagados a cada chatRender, então a
+// conversa parecia subir e as opções antigas se amontoavam na tela.
+let chatTrailingBlocks=[];
+function chatSetTrailing(blocks){ chatTrailingBlocks=blocks||[]; }
+function chatShowDefaultChips(){ chatSetTrailing([{kind:"chips", items:CHAT_CHIPS}]); chatRender(); }
+function chatAppendChips(){ chatTrailingBlocks.push({kind:"chips", items:CHAT_CHIPS}); chatRender(); }
 // Rola a área de mensagens só depois que o navegador calculou o layout do
 // painel. Definir scrollTop no mesmo instante em que o painel sai de
 // display:none (ou quando o teclado virtual muda o viewport) mede uma
 // altura ainda zerada e corta a primeira mensagem no topo, no celular.
+// O scroll é imediato e com reforço, para a última mensagem ficar
+// visível sempre que algo novo entra na conversa.
 function chatScrollToEnd(){
   const box=$("#chatMessages"); if(!box) return;
   const go=()=>{ box.scrollTop=box.scrollHeight; };
+  go();
   if(typeof requestAnimationFrame==="function") requestAnimationFrame(()=>requestAnimationFrame(go));
-  else setTimeout(go,0);
+  setTimeout(go,50);
+}
+function chatRenderTrailing(box){
+  chatTrailingBlocks.forEach(b=>{
+    if(b.kind==="chips"){
+      const row=document.createElement("div"); row.className="chat-chips";
+      b.items.forEach(c=>{
+        const btn=document.createElement("button"); btn.type="button"; btn.textContent=c.label;
+        btn.addEventListener("click",()=>chatSend(c.text));
+        row.appendChild(btn);
+      });
+      box.appendChild(row);
+    } else if(b.kind==="links"){
+      const wrap=document.createElement("div"); wrap.className="chat-go";
+      (b.links||[]).forEach(l=>{
+        const btn=document.createElement("button"); btn.type="button"; btn.textContent=l.label;
+        btn.addEventListener("click",()=>{ show(l.view); toggleChat(false); });
+        wrap.appendChild(btn);
+      });
+      box.appendChild(wrap);
+    } else if(b.kind==="actions"){
+      const wrap=document.createElement("div"); wrap.className="chat-go";
+      (b.actions||[]).forEach(a=>{
+        const btn=document.createElement("button"); btn.type="button"; btn.textContent=a.label;
+        btn.addEventListener("click",()=>a.fn());
+        wrap.appendChild(btn);
+      });
+      box.appendChild(wrap);
+    } else if(b.kind==="final"){
+      const wrap=document.createElement("div"); wrap.className="chat-go";
+      const label=document.createElement("label");
+      label.textContent="Modelo do currículo:";
+      label.style.cssText="font-size:13px;font-weight:700;color:#cbd5e1;align-self:center";
+      const sel=document.createElement("select");
+      sel.id="chatTemplate"; sel.setAttribute("aria-label","Modelo do currículo");
+      sel.style.cssText="width:auto;min-height:40px;padding:8px 10px;font-size:13px";
+      sel.innerHTML=CV_TEMPLATES.map(t=>`<option value="${t.id}">${t.label}</option>`).join("");
+      sel.addEventListener("change",()=>{ if(chatInterviewFinal) chatInterviewFinal.template=sel.value; });
+      wrap.appendChild(label); wrap.appendChild(sel);
+      [
+        {label:"Baixar currículo (.doc)", fn:chatDownloadCv},
+        {label:"Baixar em PDF", fn:chatDownloadPdf},
+        {label:"Copiar currículo", fn:chatCopyCv},
+      ].forEach(a=>{
+        const btn=document.createElement("button"); btn.type="button"; btn.textContent=a.label;
+        btn.addEventListener("click",()=>a.fn());
+        wrap.appendChild(btn);
+      });
+      box.appendChild(wrap);
+    }
+  });
 }
 function chatRender(){
   const box=$("#chatMessages"); if(!box) return;
   box.innerHTML=chatMsgs.map(m=>`<div class="chat-msg ${m.role}">${esc(m.text)}</div>`).join("");
+  chatRenderTrailing(box);
   chatScrollToEnd();
 }
 function chatAdd(role,text){
@@ -1402,52 +1466,25 @@ function chatAdd(role,text){
 }
 function chatGreet(){
   chatAdd("bot","Oi, eu sou o Pedrinho. Como posso te ajudar?");
+  chatShowDefaultChips();
 }
 function chatRenderFinalActions(){
-  const box2=$("#chatMessages");
-  const wrap=document.createElement("div"); wrap.className="chat-go";
-  const label=document.createElement("label");
-  label.textContent="Modelo do currículo:";
-  label.style.cssText="font-size:13px;font-weight:700;color:#cbd5e1;align-self:center";
-  const sel=document.createElement("select");
-  sel.id="chatTemplate"; sel.setAttribute("aria-label","Modelo do currículo");
-  sel.style.cssText="width:auto;min-height:40px;padding:8px 10px;font-size:13px";
-  sel.innerHTML=CV_TEMPLATES.map(t=>`<option value="${t.id}">${t.label}</option>`).join("");
-  sel.addEventListener("change",()=>{ if(chatInterviewFinal) chatInterviewFinal.template=sel.value; });
-  wrap.appendChild(label); wrap.appendChild(sel);
-  [
-    {label:"Baixar currículo (.doc)", fn:chatDownloadCv},
-    {label:"Baixar em PDF", fn:chatDownloadPdf},
-    {label:"Copiar currículo", fn:chatCopyCv},
-  ].forEach(a=>{
-    const btn=document.createElement("button"); btn.type="button"; btn.textContent=a.label;
-    btn.addEventListener("click",()=>a.fn());
-    wrap.appendChild(btn);
-  });
-  box2.appendChild(wrap); chatScrollToEnd();
+  chatTrailingBlocks.push({kind:"final"});
+  chatRender();
 }
 function chatRenderActions(actions){
-  const box2=$("#chatMessages");
-  const wrap=document.createElement("div"); wrap.className="chat-go";
-  (actions||[]).forEach(a=>{
-    const btn=document.createElement("button"); btn.type="button"; btn.textContent=a.label;
-    btn.addEventListener("click",()=>a.fn());
-    wrap.appendChild(btn);
-  });
-  box2.appendChild(wrap); chatScrollToEnd();
+  chatTrailingBlocks.push({kind:"actions", actions:actions||[]});
+  chatRender();
 }
 function chatRenderLinks(links){
-  const box2=$("#chatMessages");
-  const wrap=document.createElement("div"); wrap.className="chat-go";
-  (links||[]).forEach(l=>{
-    const btn=document.createElement("button"); btn.type="button"; btn.textContent=l.label;
-    btn.addEventListener("click",()=>{ show(l.view); toggleChat(false); });
-    wrap.appendChild(btn);
-  });
-  box2.appendChild(wrap); chatScrollToEnd();
+  chatTrailingBlocks.push({kind:"links", links:links||[]});
+  chatRender();
 }
 function chatSend(text){
   const msg=(text||"").trim(); if(!msg) return;
+  // A escolha some na hora: as opções do turno anterior não ficam
+  // amontoadas na tela. Só voltam opções novas, abaixo da resposta.
+  chatSetTrailing([]);
   chatAdd("user",msg);
   const box=$("#chatMessages");
   const typing=document.createElement("div");
@@ -1458,7 +1495,7 @@ function chatSend(text){
     typing.remove();
     // entrevista guiada: a mensagem é a resposta da pergunta atual
     const cancel=/^(cancelar|parar|desistir|esquecer)$/.test(normText(msg));
-    if(cancel && chatInterview){ chatInterview=null; chatAdd("bot","Tudo bem, parei a entrevista. Os bullets que já sugeri continuam acima, e você pode recomeçar quando quiser."); return; }
+    if(cancel && chatInterview){ chatInterview=null; chatAdd("bot","Tudo bem, parei a entrevista. Os bullets que já sugeri continuam acima, e você pode recomeçar quando quiser."); chatAppendChips(); return; }
     if(chatInterview){
       const q=chatInterview.questions[chatInterview.step];
       chatInterview.answers.push(msg);
@@ -1481,7 +1518,7 @@ function chatSend(text){
     }
     // fluxo de colar currículo e vaga, em ordem
     const cancel2=cancel;
-    if(cancel2 && chatFlow){ chatFlow=null; chatAdd("bot","Tudo bem, cancelei. Quando quiser, é só pedir para colar o currículo e a vaga de novo."); return; }
+    if(cancel2 && chatFlow){ chatFlow=null; chatAdd("bot","Tudo bem, cancelei. Quando quiser, é só pedir para colar o currículo e a vaga de novo."); chatAppendChips(); return; }
     if(chatFlow==="awaitCv"){
       saveChatContext({cv:msg, job:"", score:0, found:[], missing:[], date:new Date().toISOString()});
       chatFlow="awaitJob";
@@ -1495,13 +1532,15 @@ function chatSend(text){
       const ans=chatMatchReply(cv||msg,msg);
       chatAdd("bot",ans.text);
       chatRenderLinks(ans.links);
+      chatAppendChips();
       return;
     }
     const ans=chatAnswerFor(msg);
     if(ans.flow) chatFlow=ans.flow;
     chatAdd("bot",ans.text);
-    if(ans.links) chatRenderLinks(ans.links);
-    else if(ans.go) chatRenderLinks([{label:ans.goLabel||"Abrir ferramenta", view:ans.go}]);
+    if(ans.links) { chatRenderLinks(ans.links); chatAppendChips(); }
+    else if(ans.go) { chatRenderLinks([{label:ans.goLabel||"Abrir ferramenta", view:ans.go}]); chatAppendChips(); }
+    else chatShowDefaultChips();
   },600);
 }
 function toggleChat(open){
@@ -1531,21 +1570,12 @@ if(typeof window!=="undefined" && typeof window.addEventListener==="function"){
 $("#chatFab")?.addEventListener("click",()=>toggleChat());
 $("#chatClose")?.addEventListener("click",()=>toggleChat(false));
 $("#chatClear")?.addEventListener("click",()=>{
-  chatMsgs=[]; saveChat(chatMsgs); saveChatContext(null); chatFlow=null; chatInterview=null; chatInterviewFinal=null; chatGreet();
+  chatMsgs=[]; saveChat(chatMsgs); saveChatContext(null); chatFlow=null; chatInterview=null; chatInterviewFinal=null; chatSetTrailing([]); chatGreet();
 });
 $("#chatSend")?.addEventListener("click",()=>{ const i=$("#chatInput"); chatSend(i.value); i.value=""; i.focus(); });
 $("#chatInput")?.addEventListener("keydown",e=>{ if(e.key==="Enter"){ e.preventDefault(); $("#chatSend").click(); } });
-(function renderChatChips(){
-  const box=$("#chatChips"); if(!box) return;
-  box.innerHTML="";
-  CHAT_CHIPS.forEach(c=>{
-    const b=document.createElement("button"); b.type="button"; b.textContent=c.label;
-    b.addEventListener("click",()=>chatSend(c.text));
-    box.appendChild(b);
-  });
-})();
-if(!chatMsgs.length) chatGreet(); else chatRender();
-if(typeof window!=="undefined"){ window.__chatbot={answerFor:chatAnswerFor,send:chatSend,load:loadChat,lastMatch:lastMatchScore,CHAT_KEY,getContext:getChatContext,matchReply:chatMatchReply,buildInterview:buildInterviewQuestions,getInterview:()=>chatInterview,getFinalCv:()=>chatInterviewFinal,downloadCv:chatDownloadCv,copyCv:chatCopyCv,downloadPdf:chatDownloadPdf}; }
+if(!chatMsgs.length) chatGreet(); else { chatShowDefaultChips(); }
+if(typeof window!=="undefined"){ window.__chatbot={answerFor:chatAnswerFor,send:chatSend,load:loadChat,lastMatch:lastMatchScore,CHAT_KEY,getContext:getChatContext,matchReply:chatMatchReply,buildInterview:buildInterviewQuestions,getInterview:()=>chatInterview,getFinalCv:()=>chatInterviewFinal,downloadCv:chatDownloadCv,copyCv:chatCopyCv,downloadPdf:chatDownloadPdf,getMsgs:()=>chatMsgs,getTrailing:()=>chatTrailingBlocks,toggle:toggleChat}; }
 
 // ---- Conta grátis (localStorage) ----
 function hash(s){ let h=0; for(let i=0;i<s.length;i++){ h=((h<<5)-h+s.charCodeAt(i))|0; } return String(h); }
