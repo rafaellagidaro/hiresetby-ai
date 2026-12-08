@@ -69,9 +69,11 @@
           <button class="btn ghost" data-go="verificador">Testar o verificador ATS grátis</button>
         </div>
         <p class="micro">Sem cartão de crédito • Funciona no celular • Seus dados ficam no seu navegador</p>
-        <div class="proof">
-          <div class="avatars" aria-hidden="true"><span style="background:#7c5cff">AN</span><span style="background:#3b82f6">BR</span><span style="background:#22d3ee;color:#082f49">CA</span><span style="background:#6366f1">JU</span></div>
-          <div><span class="stars">★★★★★</span> <b>Feito para quem busca o primeiro emprego</b><small>Exemplos ilustrativos, não avaliações reais de usuários.</small></div>
+        <div class="proof proof-facts">
+          <span class="proof-fact">✓ 7 ferramentas gratuitas</span>
+          <span class="proof-fact">✓ R$ 0, sem cartão</span>
+          <span class="proof-fact">✓ Sem cadastro obrigatório para testar</span>
+          <span class="proof-fact">✓ Seus dados ficam no seu navegador</span>
         </div>
       </div>
       <div class="mock" aria-label="Prévia do produto">
@@ -144,14 +146,15 @@
     </div>
   </section>
   <section class="section">
-    <span class="tag">QUEM USA</span>
-    <h2>Para quem está buscando o primeiro emprego.</h2>
-    <div class="quotes">
-      <div class="quote"><div class="stars">★★★★★</div><p>“Finalmente entendi por que meu currículo não passava no filtro. A nota e o que faltava estavam na minha cara.”</p><footer><span class="avatar" style="background:#7c5cff">AN</span><div><b>Ana</b><small>Exemplo ilustrativo</small></div></footer></div>
-      <div class="quote"><div class="stars">★★★★★</div><p>“O assistente me fez responder uma pergunta por vez. Em minutos eu tinha um resumo adaptado pra vaga.”</p><footer><span class="avatar" style="background:#3b82f6">BR</span><div><b>Bruno</b><small>Exemplo ilustrativo</small></div></footer></div>
-      <div class="quote"><div class="stars">★★★★★</div><p>“Passei a focar só nas vagas com match alto, em vez de me candidatar a tudo e não receber resposta.”</p><footer><span class="avatar" style="background:#22d3ee;color:#082f49">CA</span><div><b>Camila</b><small>Exemplo ilustrativo</small></div></footer></div>
+    <span class="tag">POR QUE GRÁTIS</span>
+    <h2>Feito para quem está buscando emprego.</h2>
+    <p class="lead">Sem número de usuários, avaliação ou selo inventado. O que dá para afirmar sobre o produto é isto:</p>
+    <div class="facts">
+      <div class="card"><div class="icon">💯</div><h3>7 ferramentas gratuitas</h3><p>Verificador ATS, assistente, vagas com match, organizador, carta, simulado e previsão. Todas grátis.</p></div>
+      <div class="card"><div class="icon">💳</div><h3>R$ 0, sem cartão</h3><p>Não pedimos cartão de crédito nem assinatura. Não há plano pago escondido.</p></div>
+      <div class="card"><div class="icon">🔓</div><h3>Sem cadastro obrigatório</h3><p>Você testa tudo sem criar conta. A conta grátis só guarda sua sessão no seu navegador.</p></div>
+      <div class="card"><div class="icon">🔒</div><h3>Seus dados ficam com você</h3><p>A análise do currículo roda no seu navegador. Nada é enviado para um servidor nosso, exceto a previsão, que usa a API pública do projeto.</p></div>
     </div>
-    <p class="fineprint">Depoimentos acima são exemplos ilustrativos de como o produto ajuda, não avaliações reais de usuários.</p>
   </section>
   <section class="section">
     <div class="free-box">
@@ -189,7 +192,7 @@
   <div class="grid2">
     <div class="card">
       <label>Envie o currículo em PDF</label><input type="file" id="pdfFile" accept=".pdf">
-      <label>Ou cole o texto do currículo aqui</label><textarea id="cvText" placeholder="Cole seu currículo aqui..."></textarea>
+      <label>Ou cole o texto do currículo aqui</label><textarea id="cvText" placeholder="Ex.: Bruna Rafaela, Analista de Dados Júnior. Experiência com SQL, Python e Power BI. Formação em Ciência da Computação, em andamento. Cole o texto completo do seu currículo aqui..."></textarea>
       <label>Cole a descrição da vaga aqui</label><textarea id="jobText" placeholder="Ex.: Analista de Dados Júnior, SQL, Python, Power BI, remoto..."></textarea>
       <button class="btn block" id="btnMatch" style="margin-top:16px">🔍 Analisar match</button>
     </div>
@@ -212,7 +215,7 @@
 <main id="view-vagas" class="view">
   <div class="tool-head"><div><span class="tag">VAGAS COM MATCH • GRÁTIS</span><h2 style="margin:10px 0">Ranqueie vagas por compatibilidade.</h2><p class="lead">Cole seu currículo e até 3 vagas, uma em cada campo, e veja qual vale mais o seu tempo. Ou busque vagas reais em aberto, sem colar nada.</p></div></div>
   <div class="card">
-    <label>Cole o texto do seu currículo</label><textarea id="rankCv"></textarea>
+    <label>Cole o texto do seu currículo</label><textarea id="rankCv" placeholder="Ex.: Analista de Dados Júnior, SQL, Python, Power BI, atendimento, remoto..."></textarea>
     <label>Buscar vagas reais: cargo ou tecnologias</label><input id="realKeywords" placeholder="Ex.: analista de dados júnior, python, sql">
     <p class="micro">Busca vagas remotas em aberto nas APIs públicas gratuitas Arbeitnow e Remotive, sem chave. O match é calculado com o currículo colado acima.</p>
     <div style="display:flex;gap:10px;flex-wrap:wrap">
@@ -251,10 +254,10 @@
   <div class="tool-head"><div><span class="tag">CARTA E ENTREVISTA • GRÁTIS</span><h2 style="margin:10px 0">Carta de apresentação em um clique.</h2><p class="lead">Gere a carta a partir da vaga, baixe em texto e prepare-se pra entrevista.</p></div></div>
   <div class="grid2">
     <div class="card">
-      <label>Seu nome</label><input id="letterNome">
-      <label>Cargo da vaga</label><input id="letterCargo">
-      <label>Empresa</label><input id="letterEmpresa">
-      <label>Sua experiência mais relevante</label><textarea id="letterExp"></textarea>
+      <label>Seu nome</label><input id="letterNome" placeholder="Ex.: Bruna Rafaela Gidaro dos Santos">
+      <label>Cargo da vaga</label><input id="letterCargo" placeholder="Ex.: Analista de Dados Júnior">
+      <label>Empresa</label><input id="letterEmpresa" placeholder="Ex.: Empresa X">
+      <label>Sua experiência mais relevante</label><textarea id="letterExp" placeholder="Ex.: Atendimento a clientes e análise de dados com SQL e Power BI, com acompanhamento de indicadores e metas."></textarea>
       <label>Cole seu currículo (opcional, pra perguntas sob medida)</label><textarea id="letterCv" placeholder="Cole trechos do currículo: habilidades, empregos, formação, projetos..."></textarea>
       <label>Cole a descrição da vaga (opcional, pra perguntas sob medida)</label><textarea id="letterJob" placeholder="Ex.: Analista de Dados Júnior, SQL, Python, Power BI, remoto..."></textarea>
       <button class="btn block" id="btnLetter" style="margin-top:14px">✉️ Gerar carta</button>
@@ -285,14 +288,27 @@
   <div class="card" style="max-width:560px"><div id="accountBox"></div></div>
 </main>
 
-<footer>
-  <div style="display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap">
-    <span><b>Hiresetby AI</b> - Currículos que recebem resposta, grátis.</span>
-    <span>Python • XGBoost • FastAPI • Render • Vercel</span>
+<footer class="site-footer">
+  <div class="footer-top">
+    <div>
+      <b>Hiresetby AI</b>
+      <p>Feito para quem busca emprego. Currículos que recebem resposta, grátis.</p>
+    </div>
+    <nav class="footer-links" aria-label="Ferramentas">
+      <button data-go="verificador">Verificador ATS</button>
+      <button data-go="assistente">Assistente</button>
+      <button data-go="vagas">Vagas</button>
+      <button data-go="organizador">Organizador</button>
+      <button data-go="carta">Carta e entrevista</button>
+      <button data-go="previsao">Previsão</button>
+      <button data-go="conta">Conta grátis</button>
+    </nav>
   </div>
-  <p style="margin-top:12px">Aviso honesto: o modelo de previsão é um exemplo com 3 variáveis e uma base pequena, não um modelo de churn com milhares de clientes. As ferramentas de currículo rodam no seu navegador e são gratuitas.</p>
+  <p class="footer-note">Python • XGBoost • FastAPI • Render • Vercel</p>
+  <p class="footer-note">Aviso honesto: o modelo de previsão é um exemplo com 3 variáveis e uma base pequena, não um modelo de churn com milhares de clientes. As ferramentas de currículo rodam no seu navegador e são gratuitas.</p>
 </footer>
 </div>
+<div id="toast" role="status" aria-live="polite"></div>
 <script src="app.js"></script>
 </body>
 </html>

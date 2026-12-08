@@ -4,6 +4,26 @@ const STOP = new Set("de da do das dos em para com por um uma uns umas e ou se q
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 const esc = s => s.replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+// ---- feedback: toast + estado de carregamento (padrão em todas as ferramentas) ----
+let toastTimer=null;
+function showToast(msg){
+  const el=document.getElementById("toast"); if(!el) return;
+  el.textContent=msg; el.classList.add("show");
+  clearTimeout(toastTimer); toastTimer=setTimeout(()=>el.classList.remove("show"),3200);
+}
+if(typeof window!=="undefined"){ window.showToast=showToast; }
+function setLoading(btn, loading, label){
+  if(!btn) return;
+  if(loading){
+    if(!btn.dataset.orig) btn.dataset.orig=btn.innerHTML;
+    btn.disabled=true; btn.setAttribute("aria-busy","true");
+    btn.innerHTML=`<span class="spinner" aria-hidden="true"></span> ${label||"Carregando..."}`;
+  } else {
+    btn.disabled=false; btn.removeAttribute("aria-busy");
+    if(btn.dataset.orig){ btn.innerHTML=btn.dataset.orig; delete btn.dataset.orig; }
+  }
+}
+if(typeof window!=="undefined"){ window.setLoading=setLoading; }
 
 // ---- navigation ----
 const VIEWS = ["home","verificador","assistente","vagas","organizador","carta","previsao","conta"];
@@ -71,7 +91,7 @@ function matchScore(cv, job){
 }
 function ring(el, score){
   const c=2*Math.PI*62;
-  el.innerHTML=`<svg width="150" height="150" viewBox="0 0 150 150"><circle cx="75" cy="75" r="62" fill="none" stroke="#F1E7D8" stroke-width="12"/><circle cx="75" cy="75" r="62" fill="none" stroke="#F97316" stroke-width="12" stroke-linecap="round" stroke-dasharray="${c}" stroke-dashoffset="${c*(1-score/100)}"/></svg><b>${score}</b>`;
+  el.innerHTML=`<svg width="150" height="150" viewBox="0 0 150 150"><circle cx="75" cy="75" r="62" fill="none" stroke="#1e293b" stroke-width="12"/><circle cx="75" cy="75" r="62" fill="none" stroke="#8b5cf6" stroke-width="12" stroke-linecap="round" stroke-dasharray="${c}" stroke-dashoffset="${c*(1-score/100)}"/></svg><b>${score}</b>`;
 }
 function verdict(score){
   if(score>=80) return ["Excelente match! Seu currículo já fala a língua da vaga.","ok"];
@@ -99,7 +119,11 @@ if(pdfInput) pdfInput.addEventListener("change", async e=>{
 $("#btnMatch")?.addEventListener("click", ()=>{
   const cv=$("#cvText").value.trim(), job=$("#jobText").value.trim();
   const out=$("#matchResult");
-  if(!cv||!job){ out.innerHTML=`<div class="note">Cole o currículo e a vaga para analisar.</div>`; return; }
+  if(!cv||!job){ out.innerHTML=`<div class="note error">Falta algo para analisar: cole o texto do currículo e a descrição da vaga. Sem os dois, não dá para calcular o match.</div>`; return; }
+  const btn=$("#btnMatch");
+  setLoading(btn,true,"Analisando...");
+  out.innerHTML=`<div class="note">Analisando seu currículo com a vaga... Isso leva poucos segundos.</div>`;
+  setTimeout(()=>{
   const {score,found,missing}=matchScore(cv,job);
   const [msg,cls]=verdict(score);
   // sub-scores: abrangência = cobertura, estrutura = presença de seções, clareza = tamanho/limpeza
@@ -160,7 +184,11 @@ $("#btnMatch")?.addEventListener("click", ()=>{
     box.innerHTML=cvDownloadBoxHTML("match");
     wireCvDownload("match", cvData, name);
     box.scrollIntoView({behavior:"smooth", block:"nearest"});
+    showToast("Currículo pronto para baixar.");
   };
+  setLoading(btn,false);
+  showToast(`Análise pronta: ${score}% de match.`);
+  },80);
 });
 function download(text,name){
   const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([text],{type:"text/plain"})); a.download=name; a.click(); URL.revokeObjectURL(a.href);
@@ -433,10 +461,12 @@ function wireCvDownload(p, cvData, name){
   render();
   document.getElementById(p+"DownloadPdf").onclick=()=>{
     preview.classList.add("cv-printing");
+    showToast("Janela de impressão aberta. Escolha Salvar como PDF.");
     window.print();
   };
   document.getElementById(p+"DownloadDoc").onclick=()=>{
     downloadDoc(buildCurriculoDoc(cvData), slugifyName(name));
+    showToast("Currículo baixado em .doc.");
   };
 }
 // Tira a marca .cv-printing depois da impressão, pra próxima vez.
@@ -480,7 +510,9 @@ function renderStep(){
     <button class="btn ghost block" id="botRestart" style="margin-top:10px">Começar de novo</button>`;
     $("#botGenerate").onclick=()=>{
       const job=$("#botJob").value.trim();
-      if(!job||!answers.cargo){ $("#botResult").innerHTML=`<div class="note">Cole a vaga e diga pelo menos qual cargo você quer.</div>`; return; }
+      if(!job||!answers.cargo){ $("#botResult").innerHTML=`<div class="note error">Falta algo: cole a descrição da vaga e confirme o cargo. Sem a vaga, o resumo fica genérico.</div>`; return; }
+      const genBtn=$("#botGenerate"); setLoading(genBtn,true,"Gerando resumo...");
+      setTimeout(()=>{
       const {score,missing}=matchScore(Object.values(answers).join(" "),job);
       const {found}=matchScore(Object.values(answers).join(" "),job);
       // evita "com experiência em Na Cloudworkers": tira o "na/no/em" inicial
@@ -494,7 +526,9 @@ function renderStep(){
       ${missing.length?`<p><b>Palavras que ainda faltam:</b> ${missing.slice(0,20).map(esc).join(", ")}</p>`:""}
       <button class="btn" id="botDownload">⬇️ Baixar resumo</button>
       <div id="botCvBox" style="margin-top:18px"></div>`;
-      $("#botDownload").onclick=()=>download(resumo,"resumo-adaptado.txt");
+      $("#botDownload").onclick=()=>{ download(resumo,"resumo-adaptado.txt"); showToast("Resumo baixado."); };
+      setLoading(genBtn,false);
+      showToast("Resumo adaptado gerado.");
       // Mesmo seletor de modelo + PDF + .doc do Verificador, com os
       // dados que a pessoa respondeu. Ordem do nome: 1) nome digitado
       // na primeira pergunta, 2) conta logada, 3) em branco.
@@ -509,6 +543,7 @@ function renderStep(){
         education:answers.formacao||"",
         found
       }, name);
+    },80);
     };
     $("#botRestart").onclick=()=>{ step=0; Object.keys(answers).forEach(k=>delete answers[k]); $("#botResult").innerHTML=""; renderStep(); };
   }
@@ -519,13 +554,20 @@ if($("#botBox")) renderStep();
 $("#btnRank")?.addEventListener("click", ()=>{
   const cv=$("#rankCv").value.trim();
   const out=$("#rankResult");
+  const btn=$("#btnRank");
   // Uma vaga por campo: Vaga 1 obrigatoria, Vaga 2 e Vaga 3 opcionais.
   // Campos vazios sao ignorados, sem nenhum separador.
   const vagas=["#rankJob1","#rankJob2","#rankJob3"]
     .map(s=>document.querySelector(s)?.value.trim()||"").filter(Boolean);
-  if(!cv||!vagas.length){ out.innerHTML=`<div class="note">Cole o currículo e pelo menos uma vaga.</div>`; return; }
+  if(!cv||!vagas.length){ out.innerHTML=`<div class="note error">Falta algo: cole o currículo e preencha pelo menos a Vaga 1. Sem o currículo, não dá para calcular o match.</div>`; return; }
+  setLoading(btn,true,"Ranqueando...");
+  out.innerHTML=`<div class="note">Ranqueando as vagas pelo match com o seu currículo...</div>`;
+  setTimeout(()=>{
   const res=vagas.map(v=>({...matchScore(cv,v),title:v.slice(0,80)})).sort((a,b)=>b.score-a.score);
   out.innerHTML=res.map(r=>`<div class="card"><b>${esc(r.title)}...</b><div class="result">${r.score}% de match</div><div class="bar"><i style="width:${r.score}%"></i></div><p>Combina: ${r.found.slice(0,15).map(esc).join(", ")||"Nenhuma"}</p><p>Falta: ${r.missing.slice(0,15).map(esc).join(", ")||"Nenhuma"}</p></div>`).join("");
+  setLoading(btn,false);
+  showToast(`${res.length} ${res.length===1?"vaga ranqueada":"vagas ranqueadas"} por match.`);
+  },80);
 });
 
 // ---- Buscar vagas reais (APIs públicas gratuitas, sem chave) ----
@@ -737,6 +779,7 @@ $("#btnRealJobs")?.addEventListener("click", async ()=>{
     const {jobs,tried}=await fetchRealJobs(kws);
     const source=tried.map(t=>t.source).join(" e ");
     renderRealJobs(jobs,cv,source,new Date().toLocaleString("pt-BR"));
+    showToast(jobs.length?`${jobs.length} vagas reais encontradas.`:"Nenhuma vaga real encontrada para essas palavras.");
   }catch(e){
     out.innerHTML=`<div class="note">Não consegui buscar vagas reais agora (${esc(e.message||"falha de rede")}). Verifique sua conexão e tente de novo. Nenhuma vaga foi mostrada porque nenhuma fonte respondeu. Nada aqui foi inventado.</div>`;
   }finally{
@@ -824,8 +867,8 @@ function renderKanban(){
       return `<div class="kan-card"><b>${esc(c.cargo)}</b><small>${esc(c.empresa)}</small>${cardMeta(c)}<div class="row">${cur>0?`<button data-move="${idx}|-1" title="Voltar etapa">←</button>`:""}${cur<COLS.length-1?`<button data-move="${idx}|1" title="Avançar etapa">→</button>`:""}<button data-edit="${idx}" title="Editar">✎</button><button data-del="${idx}" title="Excluir">✕</button></div></div>`;
     }).join("");
   });
-  $$("[data-move]").forEach(b=>b.onclick=()=>{ const [idx,d]=b.dataset.move.split("|").map(Number); const cards=loadCards(); const cur=COLS.indexOf(cards[idx].status); const next=Math.min(COLS.length-1,Math.max(0,cur+d)); cards[idx].status=COLS[next]; saveCards(cards); renderKanban(); });
-  $$("[data-del]").forEach(b=>b.onclick=()=>{ const cards=loadCards(); cards.splice(Number(b.dataset.del),1); saveCards(cards); renderKanban(); });
+  $$("[data-move]").forEach(b=>b.onclick=()=>{ const [idx,d]=b.dataset.move.split("|").map(Number); const cards=loadCards(); const cur=COLS.indexOf(cards[idx].status); const next=Math.min(COLS.length-1,Math.max(0,cur+d)); cards[idx].status=COLS[next]; saveCards(cards); renderKanban(); showToast(`Candidatura movida para ${COLS[next]}.`); });
+  $$("[data-del]").forEach(b=>b.onclick=()=>{ const cards=loadCards(); cards.splice(Number(b.dataset.del),1); saveCards(cards); renderKanban(); showToast("Candidatura excluída."); });
   $$("[data-edit]").forEach(b=>b.onclick=()=>{ editingIdx=Number(b.dataset.edit); renderKanban(); });
   $$("[data-cancel]").forEach(b=>b.onclick=()=>{ editingIdx=-1; renderKanban(); });
   $$("[data-save]").forEach(b=>b.onclick=()=>{
@@ -839,12 +882,12 @@ function renderKanban(){
       notes:$("#edNotes-"+idx).value.trim(),
       link:$("#edLink-"+idx).value.trim()
     });
-    editingIdx=-1; saveCards(cards); renderKanban();
+    editingIdx=-1; saveCards(cards); renderKanban(); showToast("Candidatura atualizada.");
   });
 }
 $("#btnAddCard")?.addEventListener("click", ()=>{
   const empresa=$("#kanEmpresa").value.trim(), cargo=$("#kanCargo").value.trim(), status=$("#kanStatus").value;
-  if(!empresa||!cargo) return;
+  if(!empresa||!cargo){ showToast("Preencha empresa e cargo para adicionar."); return; }
   const cards=loadCards();
   cards.push(normalizeCard({empresa,cargo,status,
     appliedDate:$("#kanApplied")?.value||"",
@@ -854,9 +897,9 @@ $("#btnAddCard")?.addEventListener("click", ()=>{
   saveCards(cards);
   ["#kanEmpresa","#kanCargo","#kanNotes","#kanLink"].forEach(s=>{ const el=$(s); if(el) el.value=""; });
   ["#kanApplied","#kanInterview"].forEach(s=>{ const el=$(s); if(el) el.value=""; });
-  renderKanban();
+  renderKanban(); showToast("Candidatura adicionada ao organizador.");
 });
-$("#btnClearKan")?.addEventListener("click", ()=>{ saveCards([]); renderKanban(); });
+$("#btnClearKan")?.addEventListener("click", ()=>{ saveCards([]); renderKanban(); showToast("Organizador limpo."); });
 if(typeof window!=="undefined"){ window.loadCards=loadCards; window.saveCards=saveCards; window.normalizeCard=normalizeCard; window.renderKanban=renderKanban; }
 
 // ---- Simulado de entrevista (só com fatos digitados pela pessoa) ----
@@ -1022,7 +1065,7 @@ function renderMockInterview(questions){
   $("#btnCopyMock").onclick=async ()=>{
     const all=loadMockAnswers();
     const text=questions.map((item,i)=>`${i+1}. ${item.q}\nResposta: ${all[item.q]||"(sem resposta)"}`).join("\n\n");
-    try{ await navigator.clipboard.writeText(text); $("#btnCopyMock").textContent="✓ Copiado!"; }
+    try{ await navigator.clipboard.writeText(text); $("#btnCopyMock").textContent="✓ Copiado!"; showToast("Perguntas e respostas copiadas."); }
     catch{ download(text,"simulado-entrevista.txt"); }
   };
 }
@@ -1034,25 +1077,30 @@ function mockSourceFromForm(){
 $("#btnMock")?.addEventListener("click", ()=>{
   const src=mockSourceFromForm();
   if(![src.cv,src.job,src.exp,src.cargo].join("").trim()){
-    $("#mockResult").innerHTML=`<div class="note">Cole seu currículo ou a vaga, ou preencha cargo e experiência, para gerar perguntas sobre você.</div>`;
+    $("#mockResult").innerHTML=`<div class="note error">Falta algo: cole seu currículo ou a vaga, ou preencha cargo e experiência. Sem isso, não dá para gerar perguntas sobre você.</div>`;
     return;
   }
-  renderMockInterview(buildMockInterview(src));
+  const btn=$("#btnMock"); setLoading(btn,true,"Gerando simulado...");
+  setTimeout(()=>{ renderMockInterview(buildMockInterview(src)); setLoading(btn,false); showToast("Simulado de entrevista gerado: 5 perguntas."); },80);
 });
 
 // ---- Carta e Entrevista ----
 $("#btnLetter")?.addEventListener("click", ()=>{
   const nome=$("#letterNome").value.trim(), cargo=$("#letterCargo").value.trim(), empresa=$("#letterEmpresa").value.trim(), exp=$("#letterExp").value.trim();
   const out=$("#letterResult");
-  if(!nome||!cargo){ out.innerHTML=`<div class="note">Preencha nome e cargo da vaga.</div>`; return; }
+  if(!nome||!cargo){ out.innerHTML=`<div class="note error">Falta algo: preencha seu nome e o cargo da vaga para gerar a carta.</div>`; return; }
+  const btn=$("#btnLetter"); setLoading(btn,true,"Gerando carta...");
+  setTimeout(()=>{
   const carta=`Olá, equipe ${empresa}!\n\nMeu nome é ${nome} e tenho interesse na vaga de ${cargo}. Minha experiência mais relevante é: ${exp}\n\nTenho interesse nessa vaga porque meu perfil combina com o que vocês buscam, e posso contribuir com o time.\n\nFico à disposição para uma conversa.\n\nAtenciosamente,\n${nome}`;
   out.innerHTML=`<h3>Carta pronta pra copiar</h3><textarea readonly style="min-height:200px">${esc(carta)}</textarea><button class="btn" id="btnDlLetter">⬇️ Baixar carta</button>`;
-  $("#btnDlLetter").onclick=()=>download(carta,"carta-apresentacao.txt");
+  $("#btnDlLetter").onclick=()=>{ download(carta,"carta-apresentacao.txt"); showToast("Carta baixada."); };
+  setLoading(btn,false); showToast("Carta gerada.");
   // Simulado junto com a carta, com as mesmas informações digitadas.
   const src=mockSourceFromForm();
   if([src.cv,src.job,src.exp,src.cargo].join("").trim()){
     renderMockInterview(buildMockInterview(src));
   }
+  },80);
 });
 
 // ---- Previsão XGBoost ----
@@ -1065,6 +1113,7 @@ async function wakeApi(ms){
 }
 $("#btnPredict")?.addEventListener("click", async ()=>{
   const out=$("#predictResult");
+  const btn=$("#btnPredict"); setLoading(btn,true,"Previsão em andamento...");
   const payload={tempo_resposta:Number($("#predTempo").value),feedback_bin:$("#predFeedback").value==="Sim"?1:0,score_curriculo:Number($("#predScore").value)};
   // tentativa 1: acorda a API, depois prevê (ate 90s). Se falhar, espera e tenta de novo.
   for(let attempt=1; attempt<=2; attempt++){
@@ -1079,10 +1128,12 @@ $("#btnPredict")?.addEventListener("click", async ()=>{
       out.innerHTML=data.prediction===1
         ? `<div class="result ok">✅ Provável resposta: Respondido</div><p>Resposta da API: ${esc(JSON.stringify(data))}</p>`
         : `<div class="result warn">⚠️ Provável resposta: Ignorado</div><p>Resposta da API: ${esc(JSON.stringify(data))}</p>`;
+      setLoading(btn,false); showToast("Previsão pronta.");
       return;
     }catch(e){
       if(attempt===2){
-        out.innerHTML=`<div class="note">Não consegui falar com a API agora (${esc(e.message||"tempo esgotado")}), mesmo depois de 2 tentativas. Ela pode estar acordando no plano gratuito. Espere 1 minuto e tente de novo. As outras 6 ferramentas continuam funcionando, porque rodam no seu navegador.</div>`;
+        out.innerHTML=`<div class="note error">Não consegui falar com a API agora (${esc(e.message||"tempo esgotado")}), mesmo depois de 2 tentativas. Ela pode estar acordando no plano gratuito. Espere 1 minuto e tente de novo. As outras 6 ferramentas continuam funcionando, porque rodam no seu navegador.</div>`;
+        setLoading(btn,false); showToast("A API não respondeu. Tente de novo em 1 minuto.");
       }
       await new Promise(r=>setTimeout(r,15000));
     }
@@ -1103,18 +1154,18 @@ function refreshUser(){
        <label>E-mail</label><input id="accEmail" type="email" placeholder="voce@email.com">
        <label>Senha</label><input id="accPass" type="password" placeholder="Pelo menos 4 caracteres">
        <div style="display:flex;gap:10px;margin-top:16px;flex-wrap:wrap"><button class="btn" id="btnSignup">✨ Criar minha conta grátis</button><button class="btn ghost" id="btnLogin">Entrar</button></div><div id="accMsg"></div>`;
-  $("#btnLogout")?.addEventListener("click",()=>{ localStorage.removeItem("hiresetby_session"); refreshUser(); });
+  $("#btnLogout")?.addEventListener("click",()=>{ localStorage.removeItem("hiresetby_session"); refreshUser(); showToast("Você saiu da conta."); });
   $("#btnSignup")?.addEventListener("click",()=>{
     const n=$("#accName").value.trim(), e=$("#accEmail").value.trim().toLowerCase(), p=$("#accPass").value;
     const msg=$("#accMsg");
     if(!n||!e||p.length<4){ msg.innerHTML=`<div class="note">Preencha nome, e-mail e uma senha com pelo menos 4 caracteres.</div>`; return; }
     const u=users(); if(u[e]){ msg.innerHTML=`<div class="note">Já existe uma conta com esse e-mail. Tente entrar.</div>`; return; }
-    u[e]={name:n,hash:hash(p)}; saveUsers(u); localStorage.setItem("hiresetby_session",n); refreshUser();
+    u[e]={name:n,hash:hash(p)}; saveUsers(u); localStorage.setItem("hiresetby_session",n); refreshUser(); showToast("Conta criada. Bem-vinda ao Hiresetby.");
   });
   $("#btnLogin")?.addEventListener("click",()=>{
     const e=$("#accEmail").value.trim().toLowerCase(), p=$("#accPass").value;
     const u=users()[e]; const msg=$("#accMsg");
-    if(u&&u.hash===hash(p)){ localStorage.setItem("hiresetby_session",u.name); refreshUser(); }
+    if(u&&u.hash===hash(p)){ localStorage.setItem("hiresetby_session",u.name); refreshUser(); showToast(`Olá de volta, ${u.name}.`); }
     else if(msg) msg.innerHTML=`<div class="note">E-mail ou senha incorretos.</div>`;
   });
 }
