@@ -1208,6 +1208,13 @@ function chatJobTitleFromCv(cv){
   const title=lines.find(l=>/\|/.test(l) && /\d{2}\/\d{4}/.test(l)) || lines[0] || "";
   return title.replace(/\s*\|.*$/,"").trim() || "";
 }
+const CHAT_GENERIC_TERMS=new Set(["avancado","avancada","intermediario","intermediaria","basico","basica","fluente","completo","completa","experiencia","conhecimento","disponibilidade","proatividade","comunicacao","organizacao"]);
+function chatSpecificTerm(list){
+  return (list||[]).find(w=>{
+    const t=(w||"").trim().toLowerCase();
+    return t && !CHAT_GENERIC_TERMS.has(t);
+  })||"";
+}
 function buildInterviewQuestions(ctx){
   const qs=[];
   const title=chatJobTitleFromCv(ctx.cv);
@@ -1217,8 +1224,10 @@ function buildInterviewQuestions(ctx){
     qs.push({q:first?"Você mencionou: \""+first.slice(0,120)+"\". O que você fez aí, na prática?":"Qual foi sua experiência mais forte do currículo?", kind:"duties", ref:"sua experiência"});
   }
   qs.push({q:"Qual resultado você teve aí? Pode me dar um número, se tiver.", kind:"result", ref:title||"sua experiência"});
-  if(ctx.missing.length) qs.push({q:"Você já usou "+ctx.missing[0]+"? Se sim, me conta como.", kind:"missing", ref:ctx.missing[0]});
-  else if(ctx.found.length) qs.push({q:"Você domina "+ctx.found[0]+". Me conta um exemplo de quando você usou isso.", kind:"missing", ref:ctx.found[0]});
+  const missingTerm=chatSpecificTerm(ctx.missing);
+  const foundTerm=chatSpecificTerm(ctx.found);
+  if(missingTerm) qs.push({q:"Você já usou "+missingTerm+"? Se sim, me conta como.", kind:"missing", ref:missingTerm});
+  else if(foundTerm) qs.push({q:"Você domina "+foundTerm+". Me conta um exemplo de quando você usou isso.", kind:"missing", ref:foundTerm});
   else qs.push({q:"Qual habilidade da vaga você mais domina? Me conta um exemplo.", kind:"missing", ref:""});
   return qs.slice(0,3);
 }
