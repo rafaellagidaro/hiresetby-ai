@@ -169,8 +169,8 @@ $("#btnMatch")?.addEventListener("click", ()=>{
     wireCvDownload("adapt", adaptedCV, name);
   };
   $("#btnDownloadMatch").onclick=()=>{
-    // Abre a caixa de download com seletor de modelo (Clássico,
-    // Moderno, Compacto), prévia e os botões de PDF e .doc. O .doc é o
+    // Abre a caixa de download com seletor de modelo (8 modelos),
+    // prévia e os botões de PDF e .doc. O .doc é o
     // mesmo de antes: buildCurriculoDoc + slugifyName.
     // Ordem do nome: 1) campo digitado, 2) primeira linha do curriculo
     // colado, quando parece nome de pessoa, 3) conta logada, 4) em branco.
@@ -405,8 +405,8 @@ function downloadDoc(html,name){
   a.download=name; a.click(); URL.revokeObjectURL(a.href);
 }
 
-// ---- Modelos de currículo (Clássico, Moderno, Compacto) + PDF ----
-// Os 3 modelos mudam só cores, fontes e layout da prévia imprimível.
+// ---- Modelos de currículo (8 modelos) + PDF ----
+// Os 8 modelos mudam só cores, fontes e layout da prévia imprimível.
 // O conteúdo é sempre o mesmo objeto de CV real (nome, contato,
 // objetivo, resumo, competências, experiência, projetos, formação,
 // cursos, idiomas). Nada é inventado aqui. O site continua dark premium;
@@ -416,9 +416,14 @@ function downloadDoc(html,name){
 // .cv-printing. O .doc continua existindo, com buildCurriculoDoc e
 // slugifyName, sem "currículo adaptado" no título ou no arquivo.
 const CV_TEMPLATES=[
-  {id:"classico",label:"Clássico"},
-  {id:"moderno",label:"Moderno"},
-  {id:"compacto",label:"Compacto"},
+  {id:"classico",label:"Clássico",desc:"serifado e tradicional, para qualquer vaga"},
+  {id:"moderno",label:"Moderno",desc:"com cor e destaque, para tecnologia e startups"},
+  {id:"compacto",label:"Compacto",desc:"menor, cabe em menos páginas"},
+  {id:"harvard",label:"Harvard",desc:"limpo e centrado, padrão de carreira universitária e corporativo"},
+  {id:"ats",label:"ATS Simples",desc:"o mais seguro para passar no filtro do ATS"},
+  {id:"elegante",label:"Elegante",desc:"serifado e refinado, para administrativo e atendimento"},
+  {id:"executivo",label:"Executivo",desc:"nome forte e resumo em destaque, para cargos de liderança"},
+  {id:"criativo",label:"Criativo Leve",desc:"toque de cor discreto, para marketing e design, sem quebrar o ATS"},
 ];
 // Mesmas seções do buildCurriculoDoc, em HTML pra prévia na tela.
 function cvPreviewHTML(d){
@@ -442,9 +447,7 @@ function cvDownloadBoxHTML(p){
   return `<h3>📄 Escolha o modelo do currículo</h3>
   <label for="${p}Template">Modelo</label>
   <select id="${p}Template">
-    <option value="classico">Clássico, serifado e tradicional</option>
-    <option value="moderno">Moderno, com cor e destaque</option>
-    <option value="compacto">Compacto, menor e cabe em menos páginas</option>
+    ${CV_TEMPLATES.map(t=>`<option value="${t.id}">${t.label}, ${t.desc}</option>`).join("")}
   </select>
   <div id="${p}Preview" class="cv-preview tpl-classico" style="margin-top:14px"></div>
   <div style="display:flex;gap:10px;margin-top:14px;flex-wrap:wrap">
@@ -1260,7 +1263,7 @@ function chatDownloadCv(){
 // PDF = impressão do navegador, igual ao fluxo do Verificador: a
 // prévia do currículo é marcada com .cv-printing e o window.print
 // abre a janela, onde a pessoa escolhe "Salvar como PDF". O modelo
-// é o que a pessoa escolheu no chat (Clássico, Moderno ou Compacto).
+// é o que a pessoa escolheu no chat, entre os 8 modelos.
 function chatDownloadPdf(){
   const f=chatInterviewFinal; if(!f) return;
   const prev=document.createElement("div");
@@ -1361,13 +1364,13 @@ function chatAnswerFor(rawText){
   // verificador / como funciona
   if(has("verificador","ats","como funciona","como usar","ajuda","help","o que voce faz","o que vc faz","o que faz")) return go("O Verificador ATS compara seu currículo com a vaga e dá uma nota de 0 a 100, com Abrangência, Estrutura e Clareza, e mostra o que já combina e o que falta. Cole o currículo em texto ou envie o PDF, cole a vaga e clique em Analisar match. Depois dá para baixar o currículo e adaptar para a vaga.","verificador","Abrir Verificador");
   // assistente guiado
-  if(has("assistente","resumo","resumo adaptado","adaptar curriculo","adaptar o curriculo")) return go("O Assistente de currículo faz uma pergunta por vez, são 6 perguntas e a vaga no fim, e gera um resumo adaptado, com checklist ATS, match das respostas e download do currículo em .doc ou PDF, nos modelos Clássico, Moderno e Compacto.","assistente","Abrir Assistente");
+  if(has("assistente","resumo","resumo adaptado","adaptar curriculo","adaptar o curriculo")) return go("O Assistente de currículo faz uma pergunta por vez, são 6 perguntas e a vaga no fim, e gera um resumo adaptado, com checklist ATS, match das respostas e download do currículo em .doc ou PDF, em 8 modelos, de Harvard e ATS Simples a Executivo e Criativo Leve.","assistente","Abrir Assistente");
   // conta
   if(has("conta","login","entrar","cadastro","criar conta","senha")) return go("A conta é grátis, só com e-mail e senha, sem Google, sem LinkedIn e sem cartão. Você pode usar tudo sem conta, ela só guarda sua sessão no seu navegador.","conta","Abrir Conta grátis");
   // currículo: ATS, palavras-chave, resultados, formatação
   if(has("palavra-chave","palavras-chave","palavras chave","keyword")) return {text:"O ATS procura as palavras exatas da vaga no seu currículo. Use o mesmo nome que a vaga usa, por exemplo Power BI e não só BI, e coloque as ferramentas nas habilidades e também dentro das experiências, onde você usou cada uma."};
   if(has("resultado","numero","numeros","metricas")) return {text:"Coloque um resultado por experiência, com número quando tiver, por exemplo: aumento de vendas em 20%, ou painel em Power BI usado pela diretoria. Resultado com número mostra impacto, não só tarefa."};
-  if(has("formatacao","formato","modelo","template","curriculo")) return go("Para o ATS, use títulos claros, Resumo, Experiência, Habilidades e Formação, sem tabelas, imagens ou colunas. Aqui você baixa o currículo nos modelos Clássico, Moderno e Compacto, em .doc ou PDF, só com o que já está no seu currículo.","verificador","Abrir Verificador");
+  if(has("formatacao","formato","modelo","template","curriculo")) return go("Para o ATS, use títulos claros, Resumo, Experiência, Habilidades e Formação, sem tabelas, imagens ou colunas. Aqui você baixa o currículo em 8 modelos, de Harvard e ATS Simples a Executivo e Criativo Leve, em .doc ou PDF, só com o que já está no seu currículo.","verificador","Abrir Verificador");
   // fallback honesto
   return {text:"Não sei responder isso aqui, mas posso ajudar com o Verificador, o match, o currículo, a carta, a entrevista, o organizador, as vagas reais e a Previsão. O que você quer fazer?"};
 }
@@ -1399,7 +1402,7 @@ function chatRenderFinalActions(){
   const sel=document.createElement("select");
   sel.id="chatTemplate"; sel.setAttribute("aria-label","Modelo do currículo");
   sel.style.cssText="width:auto;min-height:40px;padding:8px 10px;font-size:13px";
-  sel.innerHTML=`<option value="classico">Clássico</option><option value="moderno">Moderno</option><option value="compacto">Compacto</option>`;
+  sel.innerHTML=CV_TEMPLATES.map(t=>`<option value="${t.id}">${t.label}</option>`).join("");
   sel.addEventListener("change",()=>{ if(chatInterviewFinal) chatInterviewFinal.template=sel.value; });
   wrap.appendChild(label); wrap.appendChild(sel);
   [

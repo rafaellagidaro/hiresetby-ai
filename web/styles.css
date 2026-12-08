@@ -249,6 +249,31 @@ footer{padding:30px 0 50px;color:var(--muted2);font-size:14px}
 .cv-preview.tpl-compacto h1{font-size:20px}
 .cv-preview.tpl-compacto h2{margin:10px 0 4px;font-size:11.5px;color:#374151}
 .cv-preview.tpl-compacto p{margin-bottom:4px}
+/* Harvard: serifado, nome e contato centralizados, títulos em versalete com linha, coluna única */
+.cv-preview.tpl-harvard{font-family:Georgia,"Times New Roman",serif}
+.cv-preview.tpl-harvard h1{text-align:center;font-size:24px;letter-spacing:.01em}
+.cv-preview.tpl-harvard .cv-contact{text-align:center;font-size:12.5px}
+.cv-preview.tpl-harvard h2{font-size:12px;letter-spacing:.09em;border-bottom:1px solid #111827;padding-bottom:3px}
+/* ATS Simples: o mais seguro para o filtro, sem cor, sem enfeite, só texto claro */
+.cv-preview.tpl-ats{font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:1.6}
+.cv-preview.tpl-ats h1{font-size:22px;color:#000}
+.cv-preview.tpl-ats h2{font-size:13px;color:#000;border-bottom:0;padding-bottom:0;letter-spacing:.02em}
+.cv-preview.tpl-ats .cv-contact{color:#000}
+/* Elegante: serifado e refinado, respiro generoso, títulos discretos */
+.cv-preview.tpl-elegante{font-family:Georgia,"Times New Roman",serif;padding:34px 38px;line-height:1.65}
+.cv-preview.tpl-elegante h1{font-size:28px;font-weight:400;letter-spacing:.02em}
+.cv-preview.tpl-elegante .cv-contact{text-align:left;color:#475569;letter-spacing:.04em}
+.cv-preview.tpl-elegante h2{font-size:12px;letter-spacing:.14em;color:#334155;border-bottom:1px solid #cbd5e1;padding-bottom:5px}
+/* Executivo: nome forte, títulos com linha grossa, resumo em primeiro plano */
+.cv-preview.tpl-executivo{font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+.cv-preview.tpl-executivo h1{font-size:28px;font-weight:800;letter-spacing:-.01em}
+.cv-preview.tpl-executivo h2{font-size:13px;letter-spacing:.08em;border-bottom:3px solid #111827;padding-bottom:4px}
+.cv-preview.tpl-executivo .cv-contact{font-weight:600;color:#1f2937}
+/* Criativo Leve: toque de cor discreto, coluna única, seguro para o ATS */
+.cv-preview.tpl-criativo{font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+.cv-preview.tpl-criativo h1{color:#0f766e;font-size:26px}
+.cv-preview.tpl-criativo h2{color:#0f766e;border-bottom:2px solid #99f6e4;padding-bottom:3px}
+.cv-preview.tpl-criativo .cv-contact{color:#475569}
 
 /* ---- Impressão / PDF: só a prévia do currículo vai pro papel ---- */
 @media print{
