@@ -120,12 +120,43 @@ $("#btnMatch")?.addEventListener("click", ()=>{
   ring($("#ring1"),score);
   $("#btnDownloadMatch").classList.remove("hidden");
   $("#btnDownloadMatch").onclick=()=>{
-    const txt=`Hiresetby AI — Análise Currículo x Vaga\nMatch: ${score}%\n\nJá combina: ${found.join(", ")}\n\nFalta: ${missing.join(", ")}\n\nSugestão: inclua no resumo as palavras que faltam e que você já domina, e reforce as experiências que usam essas habilidades.`;
-    download(txt,"analise-curriculo-vaga.txt");
+    const name=localStorage.getItem("hiresetby_session")||"";
+    const jobTitle=job.split("\n")[0].trim().slice(0,80);
+    downloadDoc(buildCurriculoDoc({name, objective:jobTitle, summary:cv, found}),"Curriculo.doc");
   };
 });
 function download(text,name){
   const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([text],{type:"text/plain"})); a.download=name; a.click(); URL.revokeObjectURL(a.href);
+}
+
+// ---- Baixar currículo (.doc, Word, só no navegador) ----
+// Gera um arquivo .doc com marcação HTML compatível com o Word, com a
+// estrutura completa de um currículo: nome e contato, objetivo, resumo,
+// competências, experiência, projetos, formação, cursos e idiomas.
+// Não inventa nada: usa só o resumo, a vaga, as respostas da pessoa e o
+// texto do currículo que ela colou. Seção sem dado é omitida.
+// O título dentro do arquivo é o nome da pessoa, nunca "currículo adaptado".
+function buildCurriculoDoc(d){
+  const lines=(s)=>(s||"").split("\n").map(l=>`<p>${esc(l)||"&nbsp;"}</p>`).join("");
+  const section=(label,val)=>val?`<h2>${esc(label)}</h2>${lines(val)}`:"";
+  const skills=[...(d.skills||[]),...(d.found||[])].filter((v,i,a)=>v&&a.indexOf(v)===i);
+  return `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"><title>${esc(d.name||"Currículo")}</title><style>body{font-family:Calibri,Arial,sans-serif;font-size:12pt;color:#1f2a44}h1{font-size:20pt;margin:0 0 4pt}h2{font-size:12pt;color:#2e6b8a;text-transform:uppercase;margin:16pt 0 4pt}p{margin:0 0 6pt;line-height:1.4}.sub{color:#5a6472;font-size:11pt}</style></head><body>`
+    + (d.name?`<h1>${esc(d.name)}</h1>`:`<p>&nbsp;</p>`)
+    + (d.contact?`<p class="sub">${esc(d.contact)}</p>`:"")
+    + section("Objetivo",d.objective)
+    + section("Resumo",d.summary)
+    + (skills.length?`<h2>Competências técnicas</h2><p>${skills.map(w=>esc(w)).join(", ")}</p>`:"")
+    + section("Experiência",d.experience)
+    + section("Projetos",d.projects)
+    + section("Formação",d.education)
+    + section("Cursos e certificações",d.courses)
+    + section("Idiomas",d.languages)
+    + `</body></html>`;
+}
+function downloadDoc(html,name){
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(new Blob(["\ufeff"+html],{type:"application/msword"}));
+  a.download=name; a.click(); URL.revokeObjectURL(a.href);
 }
 
 // ---- Assistente guiado ----
@@ -159,6 +190,7 @@ function renderStep(){
       const job=$("#botJob").value.trim();
       if(!job||!answers.cargo){ $("#botResult").innerHTML=`<div class="note">Cole a vaga e responda pelo menos qual cargo você quer.</div>`; return; }
       const {score,missing}=matchScore(Object.values(answers).join(" "),job);
+      const {found}=matchScore(Object.values(answers).join(" "),job);
       // evita "com experiência em Na Cloudworkers": tira o "na/no/em" inicial
       // que a pessoa ja escreveu, e comeca a frase com maiuscula.
       let exp=(answers.experiencia||"").trim().replace(/^(na|no|em|nos|nas|de|do|da)\s+/i,"");
@@ -168,8 +200,21 @@ function renderStep(){
       <p><b>✅ Checklist ATS:</b> use as palavras exatas da vaga; evite tabelas, imagens e colunas; use títulos claros: Resumo, Experiência, Habilidades, Formação; coloque números e resultados; salve em PDF como Cargo_Nome.pdf.</p>
       <p><b>Match das suas respostas com a vaga: ${score}%</b></p>
       ${missing.length?`<p><b>Palavras que ainda faltam:</b> ${missing.slice(0,20).map(esc).join(", ")}</p>`:""}
-      <button class="btn" id="botDownload">⬇️ Baixar resumo</button>`;
+      <button class="btn" id="botDownload">⬇️ Baixar resumo</button>
+      <button class="btn" id="botDownloadCV" style="margin-top:10px">⬇️ Baixar currículo</button>`;
       $("#botDownload").onclick=()=>download(resumo,"resumo-adaptado.txt");
+      $("#botDownloadCV").onclick=()=>{
+        const name=localStorage.getItem("hiresetby_session")||"";
+        downloadDoc(buildCurriculoDoc({
+          name,
+          objective:answers.cargo||"",
+          summary:resumo,
+          skills:answers.habilidades?[answers.habilidades]:[],
+          experience:answers.experiencia||"",
+          education:answers.formacao||"",
+          found
+        }),"Curriculo.doc");
+      };
     };
     $("#botRestart").onclick=()=>{ step=0; Object.keys(answers).forEach(k=>delete answers[k]); $("#botResult").innerHTML=""; renderStep(); };
   }
