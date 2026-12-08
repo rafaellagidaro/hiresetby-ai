@@ -93,7 +93,7 @@ if st.session_state.user:
         st.session_state.user = None
         st.rerun()
 
-tab1, tab2, tab3, tab4 = st.tabs(["🔮 Previsão", "📄 Currículo x Vaga", "👤 Entrar / Criar conta grátis", "🤖 Assistente de Currículo"])
+tab1, tab2, tab3, tab4, tab5, tab6, tab7 = st.tabs(["🔮 Previsão", "📄 Currículo x Vaga", "👤 Entrar / Criar conta grátis", "🤖 Assistente de Currículo", "🔎 Vagas com Match", "🗂️ Organizador", "✉️ Carta e Entrevista"])
 
 with tab1:
     col1, col2, col3 = st.columns(3)
@@ -243,6 +243,78 @@ with tab4:
                 st.markdown(f"**Palavras da vaga que ainda faltam nas suas respostas:** {', '.join(missing2[:20])}")
                 st.markdown("Só inclua as que você realmente já fez ou estudou.")
             st.download_button("⬇️ Baixar resumo adaptado", resumo, file_name="resumo-adaptado.txt")
+
+with tab5:
+    st.subheader("🔎 Vagas com Match, grátis")
+    st.markdown("Cole até 3 descrições de vaga, uma por bloco, e veja qual combina mais com o seu currículo. A nota é calculada com as palavras da vaga que já estão no seu currículo.")
+    cv_search = st.text_area("Cole o texto do seu currículo", height=150, key="cv_search")
+    vagas_text = st.text_area("Cole as vagas, separadas por ---", height=200, placeholder="Vaga 1...\n---\nVaga 2...\n---\nVaga 3...")
+    if st.button("🔎 Ranquear vagas"):
+        if not cv_search.strip() or not vagas_text.strip():
+            st.warning("Cole o currículo e pelo menos uma vaga.")
+        else:
+            vagas = [v.strip() for v in vagas_text.split("---") if v.strip()]
+            resultados = []
+            for v in vagas:
+                s, f, m = match_score(cv_search, v)
+                resultados.append((s, v[:80], f, m))
+            resultados.sort(reverse=True)
+            for s, titulo, f, m in resultados:
+                st.metric(titulo + "...", f"{s}% de match")
+                st.progress(s / 100)
+                st.markdown(f"Combina: {', '.join(f[:15])}")
+                st.markdown(f"Falta: {', '.join(m[:15])}")
+
+with tab6:
+    st.subheader("🗂️ Organizador de Candidaturas")
+    st.markdown("Anote onde você já se candidatou e em que etapa está. Grátis, sem limite.")
+    if "candidaturas" not in st.session_state:
+        st.session_state.candidaturas = []
+    with st.form("nova_candidatura"):
+        empresa = st.text_input("Empresa")
+        cargo_org = st.text_input("Cargo")
+        status_org = st.selectbox("Etapa", ["Quero me candidatar", "Candidatei", "Entrevista", "Aguardando resposta", "Aprovada", "Não avançou"])
+        if st.form_submit_button("➕ Adicionar"):
+            if empresa and cargo_org:
+                st.session_state.candidaturas.append({"empresa": empresa, "cargo": cargo_org, "status": status_org})
+    for c in st.session_state.candidaturas:
+        st.markdown(f"- **{c['cargo']}** na {c['empresa']} — {c['status']}")
+    if st.button("🗑️ Limpar organizador"):
+        st.session_state.candidaturas = []
+        st.rerun()
+
+with tab7:
+    st.subheader("✉️ Carta de Apresentação e Preparação pra Entrevista")
+    st.markdown("Gera a carta pra vaga e perguntas prováveis de entrevista, com base no currículo e na vaga.")
+    nome_carta = st.text_input("Seu nome", key="carta_nome")
+    cargo_carta = st.text_input("Cargo da vaga", key="carta_cargo")
+    empresa_carta = st.text_input("Empresa", key="carta_empresa")
+    vaga_carta = st.text_area("Descrição da vaga", height=150, key="carta_vaga")
+    exp_carta = st.text_area("Sua experiência mais relevante", height=100, key="carta_exp")
+    if st.button("✉️ Gerar carta"):
+        if not nome_carta or not cargo_carta:
+            st.warning("Preencha nome e cargo da vaga.")
+        else:
+            carta = (
+                f"Olá, equipe {empresa_carta}!\n\n"
+                f"Meu nome é {nome_carta} e tenho interesse na vaga de {cargo_carta}. "
+                f"Minha experiência mais relevante é: {exp_carta}\n\n"
+                f"Tenho interesse nessa vaga porque meu perfil combina com o que vocês buscam, "
+                f"e estou pronta para contribuir com o time.\n\n"
+                f"Fico à disposição para uma conversa.\n\nAtenciosamente,\n{nome_carta}"
+            )
+            st.text_area("Carta pronta pra copiar", carta, height=220)
+            st.download_button("⬇️ Baixar carta", carta, file_name="carta-apresentacao.txt")
+    st.divider()
+    st.markdown("**🎤 Perguntas prováveis de entrevista:**")
+    st.markdown(
+        "- Conte sobre sua trajetória profissional.\n"
+        "- Qual projeto você mais se orgulha e por quê?\n"
+        "- Como você lidou com um desafio técnico ou operacional?\n"
+        "- Quais ferramentas você domina e como usou elas na prática?\n"
+        "- Por que você quer essa vaga e o que pode entregar nos primeiros 90 dias?"
+    )
+    st.markdown("Dica: responda com exemplo real, resultado e número sempre que puder.")
 
 st.divider()
 st.caption("Hiresetby AI • Grátis • Python • XGBoost • FastAPI • Streamlit • Render")
