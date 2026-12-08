@@ -1381,10 +1381,20 @@ function saveChat(msgs){
   try{ localStorage.setItem(CHAT_KEY,JSON.stringify(msgs.slice(-20))); }catch{}
 }
 let chatMsgs=loadChat();
+// Rola a área de mensagens só depois que o navegador calculou o layout do
+// painel. Definir scrollTop no mesmo instante em que o painel sai de
+// display:none (ou quando o teclado virtual muda o viewport) mede uma
+// altura ainda zerada e corta a primeira mensagem no topo, no celular.
+function chatScrollToEnd(){
+  const box=$("#chatMessages"); if(!box) return;
+  const go=()=>{ box.scrollTop=box.scrollHeight; };
+  if(typeof requestAnimationFrame==="function") requestAnimationFrame(()=>requestAnimationFrame(go));
+  else setTimeout(go,0);
+}
 function chatRender(){
   const box=$("#chatMessages"); if(!box) return;
   box.innerHTML=chatMsgs.map(m=>`<div class="chat-msg ${m.role}">${esc(m.text)}</div>`).join("");
-  box.scrollTop=box.scrollHeight;
+  chatScrollToEnd();
 }
 function chatAdd(role,text){
   chatMsgs=[...chatMsgs,{role,text}].slice(-20);
@@ -1414,7 +1424,7 @@ function chatRenderFinalActions(){
     btn.addEventListener("click",()=>a.fn());
     wrap.appendChild(btn);
   });
-  box2.appendChild(wrap); box2.scrollTop=box2.scrollHeight;
+  box2.appendChild(wrap); chatScrollToEnd();
 }
 function chatRenderActions(actions){
   const box2=$("#chatMessages");
@@ -1424,7 +1434,7 @@ function chatRenderActions(actions){
     btn.addEventListener("click",()=>a.fn());
     wrap.appendChild(btn);
   });
-  box2.appendChild(wrap); box2.scrollTop=box2.scrollHeight;
+  box2.appendChild(wrap); chatScrollToEnd();
 }
 function chatRenderLinks(links){
   const box2=$("#chatMessages");
@@ -1434,7 +1444,7 @@ function chatRenderLinks(links){
     btn.addEventListener("click",()=>{ show(l.view); toggleChat(false); });
     wrap.appendChild(btn);
   });
-  box2.appendChild(wrap); box2.scrollTop=box2.scrollHeight;
+  box2.appendChild(wrap); chatScrollToEnd();
 }
 function chatSend(text){
   const msg=(text||"").trim(); if(!msg) return;
@@ -1443,7 +1453,7 @@ function chatSend(text){
   const typing=document.createElement("div");
   typing.className="chat-msg bot typing"; typing.setAttribute("aria-label","Pedrinho digitando");
   typing.innerHTML="<i></i><i></i><i></i>";
-  box.appendChild(typing); box.scrollTop=box.scrollHeight;
+  box.appendChild(typing); chatScrollToEnd();
   setTimeout(()=>{
     typing.remove();
     // entrevista guiada: a mensagem é a resposta da pergunta atual
@@ -1499,7 +1509,24 @@ function toggleChat(open){
   const willOpen=open!==undefined?open:panel.classList.contains("hidden");
   panel.classList.toggle("hidden",!willOpen);
   fab.setAttribute("aria-expanded",String(willOpen));
-  if(willOpen){ chatRender(); $("#chatInput")?.focus(); }
+  if(willOpen){
+    // Espera o navegador tirar o painel de display:none e calcular a altura
+    // da área de mensagens antes de rolar, senão a saudação fica cortada.
+    chatRender();
+    // Só foca o input no desktop (ponteiro fino). No celular, o focus
+    // abriria o teclado virtual na hora, encolheria o viewport e
+    // empurraria a primeira mensagem para fora da área visível.
+    const finePointer=typeof window.matchMedia==="function" && window.matchMedia("(pointer:fine)").matches;
+    if(finePointer) $("#chatInput")?.focus();
+  }
+}
+// Teclado virtual, rotação ou mudança de viewport: recalcula a rolagem
+// com o painel já aberto, para a última mensagem continuar visível.
+if(typeof window!=="undefined" && typeof window.addEventListener==="function"){
+  window.addEventListener("resize",()=>{
+    const panel=$("#chatPanel");
+    if(panel && !panel.classList.contains("hidden")) chatScrollToEnd();
+  });
 }
 $("#chatFab")?.addEventListener("click",()=>toggleChat());
 $("#chatClose")?.addEventListener("click",()=>toggleChat(false));
