@@ -132,33 +132,22 @@ $("#btnMatch")?.addEventListener("click", ()=>{
     // antes, sem inventar nada: o número é honesto, vem do texto novo.
     const newMatch=matchScore(adaptedCVText(adaptedCV),job);
     const out=$("#adaptResult");
-    const prevSection=(label,val)=>val?`<h3>${esc(label)}</h3><p>${esc(val).replace(/\n/g,"<br>")}</p>`:"";
     out.innerHTML=`
       <h3>✨ Novo currículo pra vaga</h3>
       <p class="micro">Currículo completo, gerado só com o que já está no seu currículo. Nada foi inventado, leia antes de baixar.</p>
       <div class="result ${newMatch.score>=80?"ok":"warn"}">Match antes: ${score}% / Match com o currículo adaptado: ${newMatch.score}%</div>
       ${newMatch.missing.length?`<p><b>Ainda faltam:</b> ${newMatch.missing.slice(0,20).map(esc).join(", ")}</p><p class="note">Só inclua se você realmente tiver essa experiência/ferramenta, não invente.</p>`:`<p><b>Nenhuma palavra da vaga faltando.</b></p>`}
-      <div class="card" id="adaptPreview" style="background:#0e1526">
-        ${adaptedCV.name?`<h2 style="margin-top:0">${esc(adaptedCV.name)}</h2>`:""}
-        ${adaptedCV.contact?`<p class="micro">${esc(adaptedCV.contact)}</p>`:""}
-        ${prevSection("Objetivo",adaptedCV.objective)}
-        ${prevSection("Resumo",adaptedCV.summary)}
-        ${adaptedCV.skills.length?`<h3>Competências técnicas</h3><p>${adaptedCV.skills.map(w=>`<span class="chip">${esc(w)}</span>`).join("")}</p>`:""}
-        ${prevSection("Experiência",adaptedCV.experience)}
-        ${prevSection("Projetos",adaptedCV.projects)}
-        ${prevSection("Formação",adaptedCV.education)}
-        ${prevSection("Cursos e certificações",adaptedCV.courses)}
-        ${prevSection("Idiomas",adaptedCV.languages)}
-      </div>
+      <div id="adaptCvBox"></div>
       <h3>✅ Palavras pra manter em destaque</h3><p>${found.slice(0,30).map(w=>`<span class="chip">${esc(w)}</span>`).join("")||"Nenhuma."}</p>
       <h3>⚠️ Palavras que faltam</h3><p>${missing.slice(0,30).map(w=>`<span class="chip miss">${esc(w)}</span>`).join("")||"Nenhuma."}</p>
-      <p class="note">Só inclua se você realmente tiver essa experiência/ferramenta, não invente.</p>
-      <button class="btn" id="btnDownloadAdapted" style="margin-top:10px">⬇️ Baixar currículo adaptado</button>`;
-    $("#btnDownloadAdapted").onclick=()=>{
-      downloadDoc(buildCurriculoDoc(adaptedCV), slugifyName(name));
-    };
+      <p class="note">Só inclua se você realmente tiver essa experiência/ferramenta, não invente.</p>`;
+    $("#adaptCvBox").innerHTML=cvDownloadBoxHTML("adapt");
+    wireCvDownload("adapt", adaptedCV, name);
   };
   $("#btnDownloadMatch").onclick=()=>{
+    // Abre a caixa de download com seletor de modelo (Clássico,
+    // Moderno, Compacto), prévia e os botões de PDF e .doc. O .doc é o
+    // mesmo de antes: buildCurriculoDoc + slugifyName.
     // Ordem do nome: 1) campo digitado, 2) primeira linha do curriculo
     // colado, quando parece nome de pessoa, 3) conta logada, 4) em branco.
     // Nunca inventa um nome, e nunca bloqueia o download por falta dele.
@@ -166,7 +155,11 @@ $("#btnMatch")?.addEventListener("click", ()=>{
       || extractNameFromCv(cv)
       || (localStorage.getItem("hiresetby_session")||"").trim();
     const jobTitle=job.split("\n")[0].trim().slice(0,80);
-    downloadDoc(buildCurriculoDoc({name, objective:jobTitle, summary:cv, found}), slugifyName(name));
+    const cvData={name, objective:jobTitle, summary:cv, found};
+    const box=$("#cvDownloadBox");
+    box.innerHTML=cvDownloadBoxHTML("match");
+    wireCvDownload("match", cvData, name);
+    box.scrollIntoView({behavior:"smooth", block:"nearest"});
   };
 });
 function download(text,name){
@@ -384,6 +377,79 @@ function downloadDoc(html,name){
   a.download=name; a.click(); URL.revokeObjectURL(a.href);
 }
 
+// ---- Modelos de currículo (Clássico, Moderno, Compacto) + PDF ----
+// Os 3 modelos mudam só cores, fontes e layout da prévia imprimível.
+// O conteúdo é sempre o mesmo objeto de CV real (nome, contato,
+// objetivo, resumo, competências, experiência, projetos, formação,
+// cursos, idiomas). Nada é inventado aqui. O site continua dark premium;
+// o modelo só vale dentro da prévia do currículo.
+// PDF = impressão do navegador (window.print) com a folha de estilo de
+// impressão em styles.css, que mostra só a prévia marcada com
+// .cv-printing. O .doc continua existindo, com buildCurriculoDoc e
+// slugifyName, sem "currículo adaptado" no título ou no arquivo.
+const CV_TEMPLATES=[
+  {id:"classico",label:"Clássico"},
+  {id:"moderno",label:"Moderno"},
+  {id:"compacto",label:"Compacto"},
+];
+// Mesmas seções do buildCurriculoDoc, em HTML pra prévia na tela.
+function cvPreviewHTML(d){
+  const lines=(s)=>(s||"").split("\n").map(l=>`<p>${esc(l)||"&nbsp;"}</p>`).join("");
+  const section=(label,val)=>val?`<section><h2>${esc(label)}</h2>${lines(val)}</section>`:"";
+  const skills=[...(d.skills||[]),...(d.found||[])].filter((v,i,a)=>v&&a.indexOf(v)===i);
+  return (d.name?`<h1>${esc(d.name)}</h1>`:"")
+    + (d.contact?`<p class="cv-contact">${esc(d.contact)}</p>`:"")
+    + section("Objetivo",d.objective)
+    + section("Resumo",d.summary)
+    + (skills.length?`<section><h2>Competências técnicas</h2><p>${skills.map(w=>esc(w)).join(", ")}</p></section>`:"")
+    + section("Experiência",d.experience)
+    + section("Projetos",d.projects)
+    + section("Formação",d.education)
+    + section("Cursos e certificações",d.courses)
+    + section("Idiomas",d.languages);
+}
+// Caixa de download com seletor de modelo + prévia + PDF + .doc.
+// prefixo (p) diferencia as 3 instâncias: "match", "adapt" e "bot".
+function cvDownloadBoxHTML(p){
+  return `<h3>📄 Escolha o modelo do currículo</h3>
+  <label for="${p}Template">Modelo</label>
+  <select id="${p}Template">
+    <option value="classico">Clássico — serifado, tradicional</option>
+    <option value="moderno">Moderno — com cor e destaque</option>
+    <option value="compacto">Compacto — menor, cabe em menos páginas</option>
+  </select>
+  <div id="${p}Preview" class="cv-preview tpl-classico" style="margin-top:14px"></div>
+  <div style="display:flex;gap:10px;margin-top:14px;flex-wrap:wrap">
+    <button class="btn" id="${p}DownloadPdf">⬇️ Baixar PDF</button>
+    <button class="btn ghost" id="${p}DownloadDoc">⬇️ Baixar .doc</button>
+  </div>
+  <p class="micro">O PDF é gerado pela impressão do navegador: na janela de impressão, escolha "Salvar como PDF".</p>`;
+}
+function wireCvDownload(p, cvData, name){
+  const preview=document.getElementById(p+"Preview");
+  const sel=document.getElementById(p+"Template");
+  const render=()=>{ preview.innerHTML=cvPreviewHTML(cvData); preview.className="cv-preview tpl-"+sel.value; };
+  sel.addEventListener("change", render);
+  render();
+  document.getElementById(p+"DownloadPdf").onclick=()=>{
+    preview.classList.add("cv-printing");
+    window.print();
+  };
+  document.getElementById(p+"DownloadDoc").onclick=()=>{
+    downloadDoc(buildCurriculoDoc(cvData), slugifyName(name));
+  };
+}
+// Tira a marca .cv-printing depois da impressão, pra próxima vez.
+if(typeof window!=="undefined"){
+  window.addEventListener("afterprint", ()=>{
+    document.querySelectorAll(".cv-preview.cv-printing").forEach(el=>el.classList.remove("cv-printing"));
+  });
+  window.CV_TEMPLATES=CV_TEMPLATES;
+  window.cvPreviewHTML=cvPreviewHTML;
+  window.cvDownloadBoxHTML=cvDownloadBoxHTML;
+  window.wireCvDownload=wireCvDownload;
+}
+
 // ---- Assistente guiado ----
 const QUESTIONS=[
  {key:"nome",q:"Qual seu nome completo?",ph:"Ex.: Bruna Rafaela Gidaro dos Santos"},
@@ -427,23 +493,22 @@ function renderStep(){
       <p><b>Match das suas respostas com a vaga: ${score}%</b></p>
       ${missing.length?`<p><b>Palavras que ainda faltam:</b> ${missing.slice(0,20).map(esc).join(", ")}</p>`:""}
       <button class="btn" id="botDownload">⬇️ Baixar resumo</button>
-      <button class="btn" id="botDownloadCV" style="margin-top:10px">⬇️ Baixar currículo</button>`;
+      <div id="botCvBox" style="margin-top:18px"></div>`;
       $("#botDownload").onclick=()=>download(resumo,"resumo-adaptado.txt");
-      $("#botDownloadCV").onclick=()=>{
-        // Ordem do nome: 1) nome digitado na primeira pergunta do
-        // assistente, 2) conta logada, 3) em branco. Sem nome, baixa
-        // mesmo assim, com o titulo em branco, nunca com nome de teste.
-        const name=(answers.nome||"").trim()||(localStorage.getItem("hiresetby_session")||"").trim();
-        downloadDoc(buildCurriculoDoc({
-          name,
-          objective:answers.cargo||"",
-          summary:resumo,
-          skills:answers.habilidades?[answers.habilidades]:[],
-          experience:answers.experiencia||"",
-          education:answers.formacao||"",
-          found
-        }), slugifyName(name));
-      };
+      // Mesmo seletor de modelo + PDF + .doc do Verificador, com os
+      // dados que a pessoa respondeu. Ordem do nome: 1) nome digitado
+      // na primeira pergunta, 2) conta logada, 3) em branco.
+      const name=(answers.nome||"").trim()||(localStorage.getItem("hiresetby_session")||"").trim();
+      $("#botCvBox").innerHTML=cvDownloadBoxHTML("bot");
+      wireCvDownload("bot", {
+        name,
+        objective:answers.cargo||"",
+        summary:resumo,
+        skills:answers.habilidades?[answers.habilidades]:[],
+        experience:answers.experiencia||"",
+        education:answers.formacao||"",
+        found
+      }, name);
     };
     $("#botRestart").onclick=()=>{ step=0; Object.keys(answers).forEach(k=>delete answers[k]); $("#botResult").innerHTML=""; renderStep(); };
   }
@@ -460,26 +525,517 @@ $("#btnRank")?.addEventListener("click", ()=>{
   out.innerHTML=res.map(r=>`<div class="card"><b>${esc(r.title)}...</b><div class="result">${r.score}% de match</div><div class="bar"><i style="width:${r.score}%"></i></div><p>Combina: ${r.found.slice(0,15).map(esc).join(", ")||"—"}</p><p>Falta: ${r.missing.slice(0,15).map(esc).join(", ")||"—"}</p></div>`).join("");
 });
 
+// ---- Buscar vagas reais (APIs públicas gratuitas, sem chave) ----
+// As DUAS fontes são consultadas em paralelo e os resultados são
+// juntados, sem duplicar pela URL, e ordenados por match. A Remotive
+// é remota por natureza e tende a trazer vagas júnior/remotas; a
+// Arbeitnow, sozinha, trazia quase só vagas sênior europeias.
+// Fonte 1: Arbeitnow — GET https://www.arbeitnow.com/api/job-board-api
+//   Resposta ao vivo (08/12/2026, curl): HTTP 200, Access-Control-Allow-Origin: *,
+//   {"data":[{slug, company_name, title, description (HTML), remote ("True"/"False"),
+//   url, tags (string "[...]"), job_types (string "[...]"), location, created_at (unix s)}],
+//   "links":..., "meta":...} — 300 vagas, sem parâmetro de busca: o filtro é no cliente.
+// Fallback: Remotive — GET https://remotive.com/api/remote-jobs?limit=100
+//   Resposta ao vivo (08/12/2026, curl): HTTP 200, Access-Control-Allow-Origin: *,
+//   {"job-count":N, "jobs":[{id, url, title, company_name, category, tags (string "[...]"),
+//   job_type, publication_date (ISO), candidate_required_location, salary, description (HTML)}]}
+//   O parâmetro ?search= da Remotive não filtrou de forma confiável no teste
+//   (search=python devolveu as mesmas vagas do topo), então o filtro também é no cliente.
+//   Termos da Remotive: linkar de volta para a URL da vaga e citar a Remotive como
+//   fonte; não pedir os dados com frequência (máx. ~4x/dia recomendado).
+// NENHUMA vaga é inventada: se as duas APIs falharem, mostra erro; se voltarem
+// sem nada que bata com as palavras digitadas, diz isso — nunca mostra vaga falsa.
+const REAL_JOBS_API={
+  arbeitnow:"https://www.arbeitnow.com/api/job-board-api",
+  remotive:"https://remotive.com/api/remote-jobs?limit=100"
+};
+const REAL_JOBS_MAX=20;      // vagas mostradas por busca
+const REAL_JOBS_TIMEOUT_MS=20000;
+// Tira as tags HTML da descrição da API, sem executar nada dela.
+function stripHtml(html){
+  const d=document.createElement("div"); d.innerHTML=html||"";
+  return (d.textContent||"").replace(/\s+/g," ").trim();
+}
+// Normaliza uma vaga da Arbeitnow para o formato interno.
+function parseArbeitnowJob(j){
+  const ts=Number(j.created_at);
+  const date=ts?new Date(ts*1000).toISOString().slice(0,10):"";
+  return {
+    title:j.title||"Vaga sem título",
+    company:j.company_name||"Empresa não informada",
+    location:[j.location, j.remote==="True"?"Remoto":""].filter(Boolean).join(" • ")||"Não informada",
+    url:j.url||"",
+    description:stripHtml(j.description||""),
+    date, source:"Arbeitnow"
+  };
+}
+// Normaliza uma vaga da Remotive para o formato interno.
+function parseRemotiveJob(j){
+  return {
+    title:j.title||"Vaga sem título",
+    company:j.company_name||"Empresa não informada",
+    location:j.candidate_required_location||"Não informada",
+    url:j.url||"",
+    description:stripHtml(j.description||""),
+    date:(j.publication_date||"").slice(0,10),
+    source:"Remotive"
+  };
+}
+// Palavras digitadas (separadas por vírgula) -> lista normalizada.
+// "analista de dados junior, python" -> ["analista de dados junior","python"]
+function parseSearchKeywords(raw){
+  return (raw||"").split(",").map(s=>normText(s).trim()).filter(Boolean);
+}
+// A vaga bate com a busca se ALGUMA palavra/frase digitada aparecer no
+// título, na empresa, na localização ou na descrição (sem acento, minúsculo).
+function jobMatchesKeywords(job, kws){
+  if(!kws.length) return false;
+  const hay=normText([job.title,job.company,job.location,job.description].join(" "));
+  return kws.some(k=>hay.includes(k));
+}
+async function fetchJsonWithTimeout(url, ms){
+  const ctrl=new AbortController(); const t=setTimeout(()=>ctrl.abort(),ms);
+  try{
+    const res=await fetch(url,{signal:ctrl.signal});
+    if(!res.ok) throw new Error("HTTP "+res.status);
+    return await res.json();
+  } finally { clearTimeout(t); }
+}
+// ---- Nível da vaga (para relevância júnior/remoto) ----
+// Título júnior/entrada: júnior, jr, entry, intern, estágio, trainee.
+// Título sênior: senior, sr., lead, principal, staff.
+// Remoto: Arbeitnow remote="True", localização com remote/remoto/worldwide,
+// ou qualquer vaga da Remotive (o portal só lista vagas remotas).
+function jobLevel(title){
+  const t=normText(title||"");
+  const senior=/(^|[^a-z])senior([^a-z]|$)|(^|[^a-z])sr([^a-z]|$)|lead|principal|staff|manager|director|head of|architect/.test(t);
+  const junior=/junior|jr\.?|entry|intern|estagio|trainee/.test(t);
+  return {senior, junior};
+}
+function jobIsRemote(j){
+  if(j.source==="Remotive") return true;
+  const hay=normText([j.location,j.title,j.description].join(" "));
+  return /remote|remoto|worldwide/.test(hay);
+}
+// Match final da vaga real: match de palavras (título + 500 primeiros
+// caracteres da descrição) com a mesma lógica do verificador, mais um
+// bônus honesto e visível: +15 júnior/entrada, +10 remoto, -20 sênior.
+// A penalidade sênior só vale quando o usuário NÃO pediu para ver vagas
+// sênior: com a caixa marcada, a vaga sênior compete só pelo match base,
+// senão ela ficaria sempre em 0% e a caixa não mudaria nada na lista.
+// O bônus/penalidade aparece no rótulo, nunca é escondido no número.
+function scoreRealJob(job, cv, opts){
+  const base=cv?matchScore(cv,job.title+" "+job.description.slice(0,500)):null;
+  const baseScore=base?base.score:0;
+  const {senior,junior}=jobLevel(job.title);
+  const remote=jobIsRemote(job);
+  let boost=0; const parts=[];
+  if(junior){ boost+=15; parts.push("+15 júnior"); }
+  if(remote){ boost+=10; parts.push("+10 remoto"); }
+  if(senior && !(opts&&opts.showSenior)){ boost-=20; parts.push("-20 sênior"); }
+  const final=Math.min(100,Math.max(0,baseScore+boost));
+  return {base, baseScore, boost, parts, final, senior, junior, remote};
+}
+// Checkbox "Mostrar vagas sênior também", criado aqui (só app.js muda):
+// por padrão as vagas sênior ficam fora da lista.
+(function addSeniorCheckbox(){
+  const btn=document.getElementById("btnRealJobs");
+  if(!btn||document.getElementById("showSeniorJobs")) return;
+  const label=document.createElement("label");
+  label.style.cssText="display:flex;gap:8px;align-items:center;margin-top:10px;font-size:14px;cursor:pointer";
+  label.innerHTML=`<input type="checkbox" id="showSeniorJobs" style="width:auto"> Mostrar vagas sênior também`;
+  btn.insertAdjacentElement("afterend",label);
+})();
+// Busca vagas reais: Arbeitnow E Remotive em paralelo, junta tudo,
+// remove duplicadas pela URL e devolve {jobs, tried}.
+// NENHUMA vaga é inventada: se as duas APIs falharem, lança erro;
+// se voltarem sem nada que bata com as palavras, devolve lista vazia.
+async function fetchRealJobs(kws){
+  const tried=[];
+  const results=await Promise.allSettled([
+    fetchJsonWithTimeout(REAL_JOBS_API.arbeitnow,REAL_JOBS_TIMEOUT_MS),
+    fetchJsonWithTimeout(REAL_JOBS_API.remotive,REAL_JOBS_TIMEOUT_MS)
+  ]);
+  const merged=[]; const seen=new Set();
+  const pushAll=(list)=>{
+    list.forEach(j=>{
+      const key=(j.url||"").trim().toLowerCase();
+      if(key){ if(seen.has(key)) return; seen.add(key); }
+      merged.push(j);
+    });
+  };
+  if(results[0].status==="fulfilled"){
+    const data=results[0].value;
+    const all=Array.isArray(data?.data)?data.data.map(parseArbeitnowJob):[];
+    tried.push({source:"Arbeitnow",total:all.length,matched:all.filter(j=>jobMatchesKeywords(j,kws)).length});
+    pushAll(all.filter(j=>jobMatchesKeywords(j,kws)));
+  }else{
+    const e=results[0].reason;
+    tried.push({source:"Arbeitnow",error:e?.name==="AbortError"?"tempo esgotado":(e?.message||"falha de rede")});
+  }
+  if(results[1].status==="fulfilled"){
+    const data=results[1].value;
+    const all=Array.isArray(data?.jobs)?data.jobs.map(parseRemotiveJob):[];
+    tried.push({source:"Remotive",total:all.length,matched:all.filter(j=>jobMatchesKeywords(j,kws)).length});
+    pushAll(all.filter(j=>jobMatchesKeywords(j,kws)));
+  }else{
+    const e=results[1].reason;
+    tried.push({source:"Remotive",error:e?.name==="AbortError"?"tempo esgotado":(e?.message||"falha de rede")});
+  }
+  const errors=tried.filter(t=>t.error);
+  if(errors.length===tried.length && tried.length){
+    throw new Error(errors.map(t=>`${t.source}: ${t.error}`).join(" | "));
+  }
+  return {jobs:merged, tried};
+}
+function renderRealJobs(jobs, cv, sourceLabel, searchedAt){
+  const out=$("#realJobsResult");
+  const showSenior=document.getElementById("showSeniorJobs")?.checked||false;
+  const head=`<p class="micro">Fontes: ${esc(sourceLabel)} • Busca feita em ${esc(searchedAt)} • As vagas são reais e o link leva ao anúncio original. Vagas da Remotive são citadas como fonte, conforme os termos do portal.</p>`;
+  if(!jobs.length){
+    out.innerHTML=head+`<div class="note">Nenhuma vaga real encontrada para essas palavras nas fontes consultadas (${esc(sourceLabel)}). Tente outras palavras, como "data", "python", "social media" ou "suporte". Nenhuma vaga foi inventada.</div>`;
+    return;
+  }
+  // Match com bônus júnior/remoto e penalidade sênior; por padrão as
+  // vagas sênior ficam fora, a menos que o usuário marque a caixa.
+  const scored=jobs.map(j=>({j,s:scoreRealJob(j,cv,{showSenior})}))
+    .filter(({s})=>showSenior||!s.senior);
+  if(!scored.length){
+    out.innerHTML=head+`<div class="note">As vagas encontradas para essas palavras são de nível sênior e foram ocultadas. Marque "Mostrar vagas sênior também" para vê-las, ou tente outras palavras.</div>`;
+    return;
+  }
+  scored.sort((a,b)=>b.s.final-a.s.final);
+  const top=scored.slice(0,REAL_JOBS_MAX);
+  const cards=top.map(({j,s})=>{
+    const m=s.base;
+    const boostLabel=s.parts.length?` <span class="micro">(base ${s.baseScore}% ${s.parts.join(" ")} — bônus júnior/remoto aplicado)</span>`:"";
+    const matchHtml=m
+      ? `<div class="result">${s.final}% de match</div><div class="bar"><i style="width:${s.final}%"></i></div>${boostLabel}
+         <p>Combina: ${m.found.slice(0,12).map(esc).join(", ")||"—"}</p>
+         <p>Falta: ${m.missing.slice(0,12).map(esc).join(", ")||"—"}</p>`
+      : `<p class="micro">Cole seu currículo acima para ver o match com essa vaga.</p>`;
+    return `<div class="card" style="margin-bottom:12px">
+      <b>${esc(j.title)}</b><br><small>${esc(j.company)} • ${esc(j.location)}${j.date?` • publicada em ${esc(j.date)}`:""} • Fonte: ${esc(j.source)}</small>
+      ${matchHtml}
+      <p class="micro">${esc(j.description.slice(0,220))}${j.description.length>220?"…":""}</p>
+      ${j.url?`<a class="btn small" href="${esc(j.url)}" target="_blank" rel="noopener">Ver vaga original ↗</a>`:`<span class="micro">Sem link original informado pela fonte.</span>`}
+    </div>`;
+  }).join("");
+  out.innerHTML=head+`<p class="micro">${top.length} vagas reais, ordenadas por match. ${showSenior?"Incluindo vagas sênior.":"Vagas sênior ocultadas."}</p>`+cards;
+}
+$("#btnRealJobs")?.addEventListener("click", async ()=>{
+  const btn=$("#btnRealJobs"), out=$("#realJobsResult");
+  const kws=parseSearchKeywords($("#realKeywords").value);
+  const cv=($("#rankCv").value||"").trim();
+  if(!kws.length){ out.innerHTML=`<div class="note">Digite o cargo ou as tecnologias que você procura, por exemplo: analista de dados junior, python, sql.</div>`; return; }
+  btn.disabled=true; btn.textContent="🔎 Buscando vagas reais...";
+  out.innerHTML=`<div class="note">Buscando vagas reais em aberto... Isso pode levar alguns segundos.</div>`;
+  try{
+    const {jobs,tried}=await fetchRealJobs(kws);
+    const source=tried.map(t=>t.source).join(" e ");
+    renderRealJobs(jobs,cv,source,new Date().toLocaleString("pt-BR"));
+  }catch(e){
+    out.innerHTML=`<div class="note">Não consegui buscar vagas reais agora (${esc(e.message||"falha de rede")}). Verifique sua conexão e tente de novo. Nenhuma vaga foi mostrada porque nenhuma fonte respondeu — nada aqui foi inventado.</div>`;
+  }finally{
+    btn.disabled=false; btn.textContent="🌐 Buscar vagas reais";
+  }
+});
+if(typeof window!=="undefined"){
+  window.__realJobs={fetchRealJobs,parseArbeitnowJob,parseRemotiveJob,
+    jobMatchesKeywords,parseSearchKeywords,stripHtml,renderRealJobs,
+    scoreRealJob,jobLevel,jobIsRemote,
+    REAL_JOBS_API,REAL_JOBS_MAX};
+}
+
 // ---- Kanban Organizador ----
-const COLS=["Sugestões","Preparação","Entrevista","Proposta"];
-function loadCards(){ try{ return JSON.parse(localStorage.getItem("hiresetby_cards")||"[]"); }catch{ return []; } }
-function saveCards(c){ localStorage.setItem("hiresetby_cards",JSON.stringify(c)); }
+// 6 etapas. Cartoes antigos (4 etapas) continuam funcionando: a
+// migracao em normalizeCard mantem o status quando ele ainda existe
+// e preenche os campos novos com "" — nenhum dado e perdido.
+const COLS=["Sugestões","Preparação","Entrevista","Proposta","Oferta","Rejeitado"];
+const COL_SLUG={"Sugestões":"sugestoes","Preparação":"preparacao","Entrevista":"entrevista","Proposta":"proposta","Oferta":"oferta","Rejeitado":"rejeitado"};
+function normalizeCard(c){
+  c=c||{};
+  return {
+    empresa:String(c.empresa||""),
+    cargo:String(c.cargo||""),
+    status:COLS.includes(c.status)?c.status:"Sugestões",
+    notes:String(c.notes||""),
+    appliedDate:String(c.appliedDate||""),
+    interviewDate:String(c.interviewDate||""),
+    link:String(c.link||"")
+  };
+}
+function loadCards(){ try{ const raw=JSON.parse(localStorage.getItem("hiresetby_cards")||"[]"); return Array.isArray(raw)?raw.map(normalizeCard):[]; }catch{ return []; } }
+function saveCards(c){ localStorage.setItem("hiresetby_cards",JSON.stringify(c.map(normalizeCard))); }
+// Migra cartoes antigos (4 etapas, sem os campos novos) no primeiro
+// carregamento: normaliza e grava de volta, sem perder nenhum dado.
+(function migrateCards(){
+  try{
+    const raw=localStorage.getItem("hiresetby_cards");
+    if(!raw) return;
+    const parsed=JSON.parse(raw);
+    if(!Array.isArray(parsed)) return;
+    const norm=parsed.map(normalizeCard);
+    if(JSON.stringify(parsed)!==JSON.stringify(norm)) saveCards(norm);
+  }catch{}
+})();
+// "2026-12-08" -> "08/12/2026". Devolve o texto original se nao for data ISO.
+function fmtDate(d){
+  if(!d) return "";
+  const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(d);
+  return m?`${m[3]}/${m[2]}/${m[1]}`:d;
+}
+function isUrl(s){ return /^https?:\/\/\S+$/i.test((s||"").trim()); }
+let editingIdx=-1;
+function cardMeta(c){
+  const parts=[];
+  if(c.appliedDate) parts.push(`<span>📅 Candidatura: ${esc(fmtDate(c.appliedDate))}</span>`);
+  if(c.interviewDate) parts.push(`<span>🎤 Entrevista: ${esc(fmtDate(c.interviewDate))}</span>`);
+  if(c.notes) parts.push(`<span class="kan-notes">${esc(c.notes)}</span>`);
+  if(c.link) parts.push(isUrl(c.link)
+    ? `<a href="${esc(c.link)}" target="_blank" rel="noopener">📎 Ver CV/carta ↗</a>`
+    : `<span class="kan-notes">📎 ${esc(c.link)}</span>`);
+  return parts.length?`<div class="kan-meta">${parts.join("")}</div>`:"";
+}
+function cardEditForm(c,idx){
+  return `<div class="kan-edit">
+    <label>Empresa</label><input id="edEmpresa-${idx}" value="${esc(c.empresa)}">
+    <label>Cargo</label><input id="edCargo-${idx}" value="${esc(c.cargo)}">
+    <label>Etapa</label><select id="edStatus-${idx}">${COLS.map(s=>`<option${s===c.status?" selected":""}>${s}</option>`).join("")}</select>
+    <label>Data da candidatura</label><input type="date" id="edApplied-${idx}" value="${esc(c.appliedDate)}">
+    <label>Data da entrevista</label><input type="date" id="edInterview-${idx}" value="${esc(c.interviewDate)}">
+    <label>Anotações</label><textarea id="edNotes-${idx}" rows="3" placeholder="Ex.: falar com o RH, enviar portfólio...">${esc(c.notes)}</textarea>
+    <label>CV / carta usado (cole o link ou o texto)</label><textarea id="edLink-${idx}" rows="2" placeholder="Cole o link do CV/carta ou o texto usado">${esc(c.link)}</textarea>
+    <div class="row"><button data-save="${idx}">💾 Salvar</button><button data-cancel="${idx}">Cancelar</button></div>
+  </div>`;
+}
 function renderKanban(){
   const cards=loadCards();
   COLS.forEach((col,i)=>{
     const el=document.getElementById("kan-"+i); if(!el) return;
-    el.innerHTML=`<h3>${col} (${cards.filter(c=>c.status===col).length})</h3>`+cards.map((c,idx)=>c.status===col?`<div class="kan-card"><b>${esc(c.cargo)}</b><small>${esc(c.empresa)}</small><div class="row">${idx>0?`<button data-move="${idx}|-1">←</button>`:""}<button data-move="${idx}|1">→</button><button data-del="${idx}">✕</button></div></div>`:"").join("");
+    el.classList.add("kan-"+COL_SLUG[col]);
+    el.innerHTML=`<h3>${col} (${cards.filter(c=>c.status===col).length})</h3>`+cards.map((c,idx)=>{
+      if(c.status!==col) return "";
+      if(idx===editingIdx) return `<div class="kan-card">${cardEditForm(c,idx)}</div>`;
+      const cur=COLS.indexOf(c.status);
+      return `<div class="kan-card"><b>${esc(c.cargo)}</b><small>${esc(c.empresa)}</small>${cardMeta(c)}<div class="row">${cur>0?`<button data-move="${idx}|-1" title="Voltar etapa">←</button>`:""}${cur<COLS.length-1?`<button data-move="${idx}|1" title="Avançar etapa">→</button>`:""}<button data-edit="${idx}" title="Editar">✎</button><button data-del="${idx}" title="Excluir">✕</button></div></div>`;
+    }).join("");
   });
   $$("[data-move]").forEach(b=>b.onclick=()=>{ const [idx,d]=b.dataset.move.split("|").map(Number); const cards=loadCards(); const cur=COLS.indexOf(cards[idx].status); const next=Math.min(COLS.length-1,Math.max(0,cur+d)); cards[idx].status=COLS[next]; saveCards(cards); renderKanban(); });
   $$("[data-del]").forEach(b=>b.onclick=()=>{ const cards=loadCards(); cards.splice(Number(b.dataset.del),1); saveCards(cards); renderKanban(); });
+  $$("[data-edit]").forEach(b=>b.onclick=()=>{ editingIdx=Number(b.dataset.edit); renderKanban(); });
+  $$("[data-cancel]").forEach(b=>b.onclick=()=>{ editingIdx=-1; renderKanban(); });
+  $$("[data-save]").forEach(b=>b.onclick=()=>{
+    const idx=Number(b.dataset.save); const cards=loadCards();
+    cards[idx]=normalizeCard({
+      empresa:$("#edEmpresa-"+idx).value.trim(),
+      cargo:$("#edCargo-"+idx).value.trim(),
+      status:$("#edStatus-"+idx).value,
+      appliedDate:$("#edApplied-"+idx).value,
+      interviewDate:$("#edInterview-"+idx).value,
+      notes:$("#edNotes-"+idx).value.trim(),
+      link:$("#edLink-"+idx).value.trim()
+    });
+    editingIdx=-1; saveCards(cards); renderKanban();
+  });
 }
 $("#btnAddCard")?.addEventListener("click", ()=>{
   const empresa=$("#kanEmpresa").value.trim(), cargo=$("#kanCargo").value.trim(), status=$("#kanStatus").value;
   if(!empresa||!cargo) return;
-  const cards=loadCards(); cards.push({empresa,cargo,status}); saveCards(cards);
-  $("#kanEmpresa").value=""; $("#kanCargo").value=""; renderKanban();
+  const cards=loadCards();
+  cards.push(normalizeCard({empresa,cargo,status,
+    appliedDate:$("#kanApplied")?.value||"",
+    interviewDate:$("#kanInterview")?.value||"",
+    notes:$("#kanNotes")?.value.trim()||"",
+    link:$("#kanLink")?.value.trim()||""}));
+  saveCards(cards);
+  ["#kanEmpresa","#kanCargo","#kanNotes","#kanLink"].forEach(s=>{ const el=$(s); if(el) el.value=""; });
+  ["#kanApplied","#kanInterview"].forEach(s=>{ const el=$(s); if(el) el.value=""; });
+  renderKanban();
 });
 $("#btnClearKan")?.addEventListener("click", ()=>{ saveCards([]); renderKanban(); });
+if(typeof window!=="undefined"){ window.loadCards=loadCards; window.saveCards=saveCards; window.normalizeCard=normalizeCard; window.renderKanban=renderKanban; }
+
+// ---- Simulado de entrevista (só com fatos digitados pela pessoa) ----
+// Gera 5 perguntas a partir do currículo e da vaga que a pessoa colou
+// (ou da experiência/cargo digitados na Carta). Cada pergunta cita um
+// item REAL encontrado no texto: habilidade, empresa, formação, projeto
+// ou cargo. Nada é inventado: se um item não está no texto digitado,
+// ele nunca aparece numa pergunta.
+// Catálogo: [rótulo exibido, tipo, padrões a procurar no texto normalizado]
+const MOCK_EVIDENCE=[
+  // habilidades
+  ["SQL","skill",[/\bsql\b/]],["Python","skill",[/\bpython\b/]],
+  ["Power BI","skill",[/power_bi/,/\bpowerbi\b/]],["Excel","skill",[/\bexcel\b/]],
+  ["Pandas","skill",[/\bpandas\b/]],["NumPy","skill",[/\bnumpy\b/]],
+  ["XGBoost","skill",[/\bxgboost\b/]],["SHAP","skill",[/\bshap\b/]],
+  ["Streamlit","skill",[/\bstreamlit\b/]],["Plotly","skill",[/\bplotly\b/]],
+  ["AWS","skill",[/\baws\b/,/amazon web services/]],
+  ["Machine Learning","skill",[/machine_learning/]],
+  ["HTML","skill",[/\bhtml\b/]],["CSS","skill",[/\bcss\b/]],
+  ["JavaScript","skill",[/\bjavascript\b/]],["TypeScript","skill",[/\btypescript\b/]],
+  ["Java","skill",[/\bjava\b/]],["Git","skill",[/\bgit\b/]],
+  ["GitHub","skill",[/\bgithub\b/]],["Figma","skill",[/\bfigma\b/]],
+  ["Canva","skill",[/\bcanva\b/]],["Photoshop","skill",[/\bphotoshop\b/]],
+  ["Illustrator","skill",[/\b illustrator\b/,/\billustrator\b/]],
+  ["CapCut","skill",[/\bcapcut\b/]],["Instagram","skill",[/\binstagram\b/]],
+  ["TikTok","skill",[/\btiktok\b/]],["Google Analytics","skill",[/google analytics/]],
+  ["Looker","skill",[/\blooker\b/]],["Tableau","skill",[/\btableau\b/]],
+  ["DAX","skill",[/\bdax\b/]],["ETL","skill",[/\betl\b/]],
+  // empresas / organizações (só as que estão no texto digitado)
+  ["Cloudworkers","company",[/\bcloudworkers\b/]],
+  ["BeChilli","company",[/\bbechilli\b/]],
+  ["GrupoRV","company",[/\bgruporv\b/]],
+  ["PTI do Brasil","company",[/\bpti do brasil\b/,/\bpti\b/]],
+  ["Olgber","company",[/\bolgber\b/]],
+  ["Wella","company",[/\bwella\b/]],
+  ["Grupo Johnson","company",[/grupo johnson/]],
+  // formação
+  ["FIAP","education",[/\bfiap\b/]],
+  ["Ciência da Computação","education",[/ciencia da computacao/]],
+  ["AWS re/Start","education",[/re\/start/,/aws re/]],
+  ["Marketing Digital","education",[/marketing digital/]],
+  ["USP","education",[/\busp\b/]],["Insper","education",[/\binsper\b/]],
+  ["FGV","education",[/\bfgv\b/]],["IFRS","education",[/\bifrs\b/]],
+  // projetos
+  ["Hiresetby AI","project",[/\bhiresetby\b/]],
+  ["Contador de Acessos Serverless","project",[/contador de acessos/]],
+  ["Acess Drivers","project",[/acess drivers/]],
+  ["MilMatch AI","project",[/\bmilmatch\b/]],
+  ["Saúde Conectada Pro","project",[/saude conectada/]],
+  // cargos / funções
+  ["Analista de Dados","role",[/analista de dados/]],
+  ["Social Media","role",[/social media/]],
+  ["Suporte ao Cliente","role",[/suporte ao cliente/]],
+  ["Recrutamento de Criadores","role",[/recrutamento de criadores/]],
+  ["Vistoriadora","role",[/\bvistoriadora\b/]],
+  ["Auxiliar de Inspeção","role",[/auxiliar de inspecao/]],
+  ["Auxiliar de Embalagem","role",[/auxiliar de embalagem/]],
+];
+// MilMatch: padrão em minúsculas, pois normText() minúscula o texto antes do teste.
+function detectInterviewEvidence(source){
+  const norm=normText(source||"");
+  const found=[];
+  MOCK_EVIDENCE.forEach(([label,kind,patterns])=>{
+    if(found.some(f=>f.label===label)) return;
+    const hit=patterns.some(re=>re.test(norm));
+    if(hit) found.push({label,kind});
+  });
+  return found;
+}
+function mockQuestionFor(ev, ctx){
+  const L=ev.label, cargo=ctx.cargo||"essa vaga";
+  if(ev.kind==="skill") return {
+    q:`Conte sobre sua experiência com ${L}: em que situação você usou ${L} e qual foi o resultado?`,
+    tip:`Responda com situação, o que você fez e o resultado. Cite um exemplo real com ${L}, com números se tiver.`};
+  if(ev.kind==="company") return {
+    q:`No seu trabalho na ${L}, qual foi sua principal responsabilidade e o que você aprendeu lá?`,
+    tip:`Fale de uma tarefa real que você fazia na ${L} e de algo concreto que aprendeu ou entregou.`};
+  if(ev.kind==="education") return {
+    q:`Como o que você aprendeu em ${L} ajuda você na vaga de ${cargo}?`,
+    tip:`Ligue um conteúdo real de ${L} a uma tarefa da vaga. Não fale de matérias que você não cursou.`};
+  if(ev.kind==="project") return {
+    q:`Conte sobre o projeto ${L}: qual problema ele resolve e qual foi o seu papel nele?`,
+    tip:`Explique o problema, o que você fez de concreto e o resultado. Se não lembrar um detalhe, diga o que lembra, sem inventar.`};
+  return {
+    q:`O que você já fez como ${L} que mostra que está pronta para essa vaga?`,
+    tip:`Cite uma situação real como ${L}, com o que você fez e o resultado que entregou.`};
+}
+// Monta as 5 perguntas. Ordem: habilidades, depois empresa, formação,
+// projeto e cargo — sempre citando algo do texto digitado. Se faltar
+// evidência no catálogo, completa com perguntas que citam a experiência
+// digitada ou o cargo/empresa digitados, nunca com item inventado.
+function buildMockInterview(input){
+  const ctx={cv:input.cv||"",job:input.job||"",exp:input.exp||"",
+    cargo:(input.cargo||"").trim(),empresa:(input.empresa||"").trim()};
+  const source=[ctx.cv,ctx.job,ctx.exp,ctx.cargo,ctx.empresa].join("\n");
+  const evidence=detectInterviewEvidence(source);
+  const byKind=k=>evidence.filter(e=>e.kind===k);
+  // Até 3 habilidades, depois 1 empresa, 1 formação, 1 projeto e 1
+  // cargo, e só então o restante: assim o simulado cobre habilidades
+  // E experiência/formação, em vez de 5 itens do mesmo tipo.
+  const picked=[...byKind("skill").slice(0,3),...byKind("company").slice(0,1),
+    ...byKind("education").slice(0,1),...byKind("project").slice(0,1),
+    ...byKind("role").slice(0,1)];
+  const seen=new Set(picked.map(e=>e.label));
+  const ordered=[...picked,...evidence.filter(e=>!seen.has(e.label))];
+  const questions=ordered.slice(0,5).map(ev=>({...mockQuestionFor(ev,ctx),evidence:ev.label}));
+  // Completar até 5, sempre com algo digitado pela pessoa.
+  const expSnippet=(ctx.exp||"").split(/(?<=[.!])\s+/)[0]?.trim().slice(0,140)||"";
+  if(questions.length<5 && expSnippet){
+    questions.push({q:`Você mencionou: "${expSnippet}". Pode detalhar essa experiência com um exemplo real?`,
+      tip:`Detalhe o exemplo que você mesma citou: o que você fez, como fez e qual foi o resultado.`,evidence:"sua experiência"});
+  }
+  if(questions.length<5 && ctx.cargo){
+    const where=ctx.empresa?` na ${ctx.empresa}`:"";
+    questions.push({q:`Por que você quer a vaga de ${ctx.cargo}${where} e o que pode entregar nos primeiros 90 dias?`,
+      tip:`Ligue sua resposta a algo real do seu currículo e a uma necessidade da vaga. Seja específica, sem prometer o que não faz.`,evidence:ctx.cargo});
+  }
+  if(questions.length<5 && ctx.cargo){
+    questions.push({q:`Conte sua trajetória até chegar a ${ctx.cargo}: o que você já fez que se conecta com essa vaga?`,
+      tip:`Faça um resumo curto da sua trajetória real, terminando no que te preparou para ${ctx.cargo}.`,evidence:ctx.cargo});
+  }
+  if(questions.length<5 && (ctx.cv||ctx.job)){
+    questions.push({q:`Olhando para o currículo e a vaga que você colou, qual é o seu ponto mais forte para essa vaga e por quê?`,
+      tip:`Escolha um ponto que está de fato no seu currículo e mostre como ele ajuda na vaga.`,evidence:"seu currículo e a vaga"});
+  }
+  return questions.slice(0,5);
+}
+if(typeof window!=="undefined"){ window.detectInterviewEvidence=detectInterviewEvidence; window.buildMockInterview=buildMockInterview; }
+
+// Respostas salvas no navegador, por pergunta (a pergunta é a chave).
+const MOCK_KEY="hiresetby_mock_answers";
+function loadMockAnswers(){ try{ return JSON.parse(localStorage.getItem(MOCK_KEY)||"{}"); }catch{ return {}; } }
+function saveMockAnswer(q,a){
+  const all=loadMockAnswers();
+  if(a.trim()) all[q]=a; else delete all[q];
+  try{ localStorage.setItem(MOCK_KEY,JSON.stringify(all)); }catch{}
+  return all;
+}
+function renderMockInterview(questions){
+  const box=$("#mockResult"); if(!box) return;
+  const saved=loadMockAnswers();
+  const answered=questions.filter(q=>(saved[q.q]||"").trim()).length;
+  box.innerHTML=`<h3 style="margin-top:20px">🎤 Simulado de entrevista</h3>
+    <p class="micro">5 perguntas geradas só com o que você digitou: habilidades, empresas, formação e projetos reais. Responda digitando abaixo, sua resposta é salva neste navegador.</p>
+    <p><span class="mock-count" id="mockCount">${answered} de ${questions.length} respondidas</span> <span class="mock-saved" id="mockSaved"></span></p>
+    ${questions.map((item,i)=>`<div class="mock-q">
+      <div class="mock-evidence">Pergunta ${i+1} • sobre ${esc(item.evidence)}</div>
+      <h4><span class="mock-num">${i+1}</span>${esc(item.q)}</h4>
+      <textarea class="mock-answer" data-q="${esc(item.q)}" placeholder="Digite sua resposta aqui...">${esc(saved[item.q]||"")}</textarea>
+      <div class="mock-tip"><b>💡 Dica:</b> ${esc(item.tip)}</div>
+    </div>`).join("")}
+    <button class="btn ghost" id="btnCopyMock">📋 Copiar perguntas e respostas</button>`;
+  const update=()=>{
+    const all=loadMockAnswers();
+    const n=questions.filter(q=>(all[q.q]||"").trim()).length;
+    const c=$("#mockCount"); if(c) c.textContent=`${n} de ${questions.length} respondidas`;
+  };
+  $$(".mock-answer").forEach(ta=>ta.addEventListener("input",()=>{
+    saveMockAnswer(ta.dataset.q,ta.value);
+    const s=$("#mockSaved"); if(s) s.textContent="✓ Resposta salva";
+    update();
+  }));
+  $("#btnCopyMock").onclick=async ()=>{
+    const all=loadMockAnswers();
+    const text=questions.map((item,i)=>`${i+1}. ${item.q}\nResposta: ${all[item.q]||"(sem resposta)"}`).join("\n\n");
+    try{ await navigator.clipboard.writeText(text); $("#btnCopyMock").textContent="✓ Copiado!"; }
+    catch{ download(text,"simulado-entrevista.txt"); }
+  };
+}
+function mockSourceFromForm(){
+  return {cv:$("#letterCv")?.value||"",job:$("#letterJob")?.value||"",
+    exp:$("#letterExp")?.value||"",cargo:$("#letterCargo")?.value||"",
+    empresa:$("#letterEmpresa")?.value||""};
+}
+$("#btnMock")?.addEventListener("click", ()=>{
+  const src=mockSourceFromForm();
+  if(![src.cv,src.job,src.exp,src.cargo].join("").trim()){
+    $("#mockResult").innerHTML=`<div class="note">Cole seu currículo ou a vaga, ou preencha cargo e experiência, para gerar perguntas sobre você.</div>`;
+    return;
+  }
+  renderMockInterview(buildMockInterview(src));
+});
 
 // ---- Carta e Entrevista ----
 $("#btnLetter")?.addEventListener("click", ()=>{
@@ -487,9 +1043,13 @@ $("#btnLetter")?.addEventListener("click", ()=>{
   const out=$("#letterResult");
   if(!nome||!cargo){ out.innerHTML=`<div class="note">Preencha nome e cargo da vaga.</div>`; return; }
   const carta=`Olá, equipe ${empresa}!\n\nMeu nome é ${nome} e tenho interesse na vaga de ${cargo}. Minha experiência mais relevante é: ${exp}\n\nTenho interesse nessa vaga porque meu perfil combina com o que vocês buscam, e estou pronta para contribuir com o time.\n\nFico à disposição para uma conversa.\n\nAtenciosamente,\n${nome}`;
-  out.innerHTML=`<h3>Carta pronta pra copiar</h3><textarea readonly style="min-height:200px">${esc(carta)}</textarea><button class="btn" id="btnDlLetter">⬇️ Baixar carta</button>
-  <h3 style="margin-top:20px">🎤 Perguntas prováveis de entrevista</h3><ul><li>Conte sobre sua trajetória profissional.</li><li>Qual projeto você mais se orgulha e por quê?</li><li>Como você lidou com um desafio técnico ou operacional?</li><li>Quais ferramentas você domina e como usou elas na prática?</li><li>Por que você quer essa vaga e o que pode entregar nos primeiros 90 dias?</li></ul>`;
+  out.innerHTML=`<h3>Carta pronta pra copiar</h3><textarea readonly style="min-height:200px">${esc(carta)}</textarea><button class="btn" id="btnDlLetter">⬇️ Baixar carta</button>`;
   $("#btnDlLetter").onclick=()=>download(carta,"carta-apresentacao.txt");
+  // Simulado junto com a carta, com as mesmas informações digitadas.
+  const src=mockSourceFromForm();
+  if([src.cv,src.job,src.exp,src.cargo].join("").trim()){
+    renderMockInterview(buildMockInterview(src));
+  }
 });
 
 // ---- Previsão XGBoost ----

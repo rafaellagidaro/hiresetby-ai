@@ -85,7 +85,7 @@
       <div class="card"><div class="icon">💯</div><h3>Pontuação do currículo</h3><p>Nota de 0 a 100 com Abrangência, Estrutura e Clareza, e o que melhorar.</p><button class="btn ghost small" data-go="verificador" style="margin-top:14px">Testar grátis →</button></div>
       <div class="card"><div class="icon">🤖</div><h3>Assistente de currículo com IA</h3><p>Responda uma pergunta por vez e receba um resumo adaptado, pronto pra ATS.</p><button class="btn ghost small" data-go="assistente" style="margin-top:14px">Começar →</button></div>
       <div class="card"><div class="icon">🔎</div><h3>Vagas que combinam com você</h3><p>Cole até 3 vagas e veja o ranking por match, com o que combina e o que falta.</p><button class="btn ghost small" data-go="vagas" style="margin-top:14px">Ranquear vagas →</button></div>
-      <div class="card"><div class="icon">🗂️</div><h3>Sua candidatura, organizada</h3><p>Quadro Kanban com Sugestões, Preparação, Entrevista e Proposta.</p><button class="btn ghost small" data-go="organizador" style="margin-top:14px">Abrir organizador →</button></div>
+      <div class="card"><div class="icon">🗂️</div><h3>Sua candidatura, organizada</h3><p>Quadro Kanban com Sugestões, Preparação, Entrevista, Proposta, Oferta e Rejeitado.</p><button class="btn ghost small" data-go="organizador" style="margin-top:14px">Abrir organizador →</button></div>
       <div class="card"><div class="icon">✉️</div><h3>Carta de apresentação</h3><p>Gere a carta a partir da vaga, baixe em texto e prepare-se pra entrevista.</p><button class="btn ghost small" data-go="carta" style="margin-top:14px">Gerar carta →</button></div>
       <div class="card"><div class="icon">🔮</div><h3>Previsão com XGBoost</h3><p>Modelo que prevê se um candidato tende a responder ou ser ignorado.</p><button class="btn ghost small" data-go="previsao" style="margin-top:14px">Testar previsão →</button></div>
     </div>
@@ -104,7 +104,7 @@
       </div>
       <div class="panel">
         <h3>Organizador em Kanban</h3>
-        <p>Suas candidaturas em Sugestões, Preparação, Entrevista e Proposta, sem planilha e sem perder o fio.</p>
+        <p>Suas candidaturas em Sugestões, Preparação, Entrevista, Proposta, Oferta e Rejeitado, sem planilha e sem perder o fio.</p>
         <div class="mini-kanban">
           <div class="mini-col"><b>Sugestões</b><div class="mini-card">Analista de Dados Jr.</div><div class="mini-card">Social Media Jr.</div></div>
           <div class="mini-col"><b>Preparação</b><div class="mini-card">Suporte Jr.</div></div>
@@ -164,7 +164,7 @@
       <label>Cole a descrição da vaga aqui</label><textarea id="jobText" placeholder="Ex.: Analista de Dados Júnior, SQL, Python, Power BI, remoto..."></textarea>
       <button class="btn block" id="btnMatch" style="margin-top:16px">🔍 Analisar match</button>
     </div>
-    <div class="card"><div id="matchResult"><p class="micro">Sua nota, o que já combina e o que falta aparecem aqui.</p></div><label style="margin-top:14px">Nome completo para o arquivo</label><input id="cvName" placeholder="Seu nome completo"><button class="btn ghost hidden" id="btnDownloadMatch" style="margin-top:14px">⬇️ Baixar currículo</button><button class="btn hidden" id="btnAdaptMatch" style="margin-top:10px">✨ Adapte o currículo pra vaga</button><div id="adaptResult" style="margin-top:18px"></div></div>
+    <div class="card"><div id="matchResult"><p class="micro">Sua nota, o que já combina e o que falta aparecem aqui.</p></div><label style="margin-top:14px">Nome completo para o arquivo</label><input id="cvName" placeholder="Seu nome completo"><button class="btn ghost hidden" id="btnDownloadMatch" style="margin-top:14px">⬇️ Baixar currículo</button><button class="btn hidden" id="btnAdaptMatch" style="margin-top:10px">✨ Adapte o currículo pra vaga</button><div id="adaptResult" style="margin-top:18px"></div><div id="cvDownloadBox" style="margin-top:18px"></div></div>
   </div>
 </main>
 
@@ -181,11 +181,17 @@
 
 <!-- VAGAS -->
 <main id="view-vagas" class="view">
-  <div class="tool-head"><div><span class="tag">VAGAS COM MATCH • GRÁTIS</span><h2 style="margin:10px 0">Ranqueie vagas por compatibilidade.</h2><p class="lead">Cole seu currículo e até 3 vagas, separadas por ---, e veja qual vale mais seu tempo.</p></div></div>
+  <div class="tool-head"><div><span class="tag">VAGAS COM MATCH • GRÁTIS</span><h2 style="margin:10px 0">Ranqueie vagas por compatibilidade.</h2><p class="lead">Cole seu currículo e até 3 vagas, separadas por ---, e veja qual vale mais seu tempo. Ou busque vagas reais em aberto, sem colar nada.</p></div></div>
   <div class="card">
     <label>Cole o texto do seu currículo</label><textarea id="rankCv"></textarea>
-    <label>Cole as vagas, separadas por ---</label><textarea id="rankJobs" placeholder="Vaga 1...&#10;---&#10;Vaga 2..."></textarea>
-    <button class="btn" id="btnRank" style="margin-top:14px">🔎 Ranquear vagas</button>
+    <label>Buscar vagas reais: cargo ou tecnologias</label><input id="realKeywords" placeholder="Ex.: analista de dados junior, python, sql">
+    <p class="micro">Busca vagas remotas em aberto nas APIs públicas gratuitas Arbeitnow e Remotive, sem chave. O match é calculado com o currículo colado acima.</p>
+    <div style="display:flex;gap:10px;flex-wrap:wrap">
+      <button class="btn" id="btnRealJobs" style="margin-top:6px">🌐 Buscar vagas reais</button>
+      <button class="btn ghost" id="btnRank" style="margin-top:6px">🔎 Ranquear vagas coladas</button>
+    </div>
+    <div id="realJobsResult" style="margin-top:16px"></div>
+    <label style="margin-top:18px">Ou cole as vagas, separadas por ---</label><textarea id="rankJobs" placeholder="Vaga 1...&#10;---&#10;Vaga 2..."></textarea>
   </div>
   <div id="rankResult" style="margin-top:16px"></div>
 </main>
@@ -196,10 +202,16 @@
   <div class="card" style="margin-bottom:16px"><div class="grid2">
     <div><label>Empresa</label><input id="kanEmpresa" placeholder="Ex.: Empresa X"></div>
     <div><label>Cargo</label><input id="kanCargo" placeholder="Ex.: Analista de Dados Júnior"></div>
-  </div><label>Etapa</label><select id="kanStatus"><option>Sugestões</option><option>Preparação</option><option>Entrevista</option><option>Proposta</option></select>
+  </div><div class="grid2">
+    <div><label>Data da candidatura</label><input type="date" id="kanApplied"></div>
+    <div><label>Data da entrevista</label><input type="date" id="kanInterview"></div>
+  </div>
+  <label>Anotações</label><textarea id="kanNotes" rows="2" placeholder="Ex.: falar com o RH, enviar portfólio..."></textarea>
+  <label>CV / carta usado (cole o link ou o texto)</label><textarea id="kanLink" rows="2" placeholder="Cole o link do CV/carta ou o texto usado"></textarea>
+  <label>Etapa</label><select id="kanStatus"><option>Sugestões</option><option>Preparação</option><option>Entrevista</option><option>Proposta</option><option>Oferta</option><option>Rejeitado</option></select>
   <button class="btn" id="btnAddCard" style="margin-top:14px">➕ Adicionar candidatura</button></div>
   <div class="kanban">
-    <div class="kan-col" id="kan-0"></div><div class="kan-col" id="kan-1"></div><div class="kan-col" id="kan-2"></div><div class="kan-col" id="kan-3"></div>
+    <div class="kan-col" id="kan-0"></div><div class="kan-col" id="kan-1"></div><div class="kan-col" id="kan-2"></div><div class="kan-col" id="kan-3"></div><div class="kan-col" id="kan-4"></div><div class="kan-col" id="kan-5"></div>
   </div>
 </main>
 
@@ -212,9 +224,13 @@
       <label>Cargo da vaga</label><input id="letterCargo">
       <label>Empresa</label><input id="letterEmpresa">
       <label>Sua experiência mais relevante</label><textarea id="letterExp"></textarea>
+      <label>Cole seu currículo (opcional, pra perguntas sob medida)</label><textarea id="letterCv" placeholder="Cole trechos do currículo: habilidades, empregos, formação, projetos..."></textarea>
+      <label>Cole a descrição da vaga (opcional, pra perguntas sob medida)</label><textarea id="letterJob" placeholder="Ex.: Analista de Dados Júnior, SQL, Python, Power BI, remoto..."></textarea>
       <button class="btn block" id="btnLetter" style="margin-top:14px">✉️ Gerar carta</button>
+      <button class="btn ghost block" id="btnMock" style="margin-top:10px">🎤 Gerar simulado de entrevista</button>
+      <p class="micro">O simulado usa só o que você digitou acima: habilidades, empresas, formação e projetos reais. Nada é inventado.</p>
     </div>
-    <div class="card"><div id="letterResult"><p class="micro">Sua carta e as perguntas de entrevista aparecem aqui.</p></div></div>
+    <div class="card"><div id="letterResult"><p class="micro">Sua carta e as perguntas de entrevista aparecem aqui.</p></div><div id="mockResult"></div></div>
   </div>
 </main>
 
