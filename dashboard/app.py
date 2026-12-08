@@ -9,8 +9,6 @@ import pandas as pd
 API_URL = os.environ.get("API_URL", "http://localhost:8000").rstrip("/")
 if not API_URL.startswith("http://") and not API_URL.startswith("https://"):
     API_URL = "https://" + API_URL
-GOOGLE_CLIENT_ID = os.environ.get("GOOGLE_CLIENT_ID", "")
-LINKEDIN_CLIENT_ID = os.environ.get("LINKEDIN_CLIENT_ID", "")
 APP_URL = os.environ.get("APP_URL", "https://hiresetby-dashboard.onrender.com")
 
 st.set_page_config(page_title="Hiresetby AI — Emprego com IA, grátis", page_icon="🚀", layout="wide")
@@ -75,6 +73,7 @@ def match_score(cv_text, job_text):
     score = int(round(100 * len(found) / len(job_words))) if job_words else 0
     return score, found, missing
 
+PAGES = ["🏠 Início", "🔮 Previsão", "📄 Currículo x Vaga", "🤖 Assistente de Currículo", "🔎 Vagas com Match", "🗂️ Organizador", "✉️ Carta e Entrevista", "👤 Conta grátis"]
 with st.sidebar:
     st.markdown("## 🚀 Hiresetby AI")
     st.markdown("Emprego com IA, grátis.")
@@ -82,14 +81,12 @@ with st.sidebar:
         st.success(f"Olá, {st.session_state.user}")
         if st.button("Sair"):
             st.session_state.user = None; st.rerun()
-    page = st.radio("Navegar", ["🏠 Início", "🔮 Previsão", "📄 Currículo x Vaga", "🤖 Assistente de Currículo", "🔎 Vagas com Match", "🗂️ Organizador", "✉️ Carta e Entrevista", "👤 Conta grátis"], index=["🏠 Início", "🔮 Previsão", "📄 Currículo x Vaga", "🤖 Assistente de Currículo", "🔎 Vagas com Match", "🗂️ Organizador", "✉️ Carta e Entrevista", "👤 Conta grátis"].index(st.session_state.page), key="nav_sidebar")
-    st.session_state.page = page
+    st.markdown("Use o Menu no topo da página para trocar de ferramenta.")
     st.divider()
     st.markdown("**100% grátis**\n\nSem cartão, sem plano pago.")
 
-# Menu visível no topo, pra não depender só da barra lateral que some no celular
 st.markdown("### Menu")
-menu_choice = st.selectbox("Escolha uma ferramenta", ["🏠 Início", "🔮 Previsão", "📄 Currículo x Vaga", "🤖 Assistente de Currículo", "🔎 Vagas com Match", "🗂️ Organizador", "✉️ Carta e Entrevista", "👤 Conta grátis"], index=["🏠 Início", "🔮 Previsão", "📄 Currículo x Vaga", "🤖 Assistente de Currículo", "🔎 Vagas com Match", "🗂️ Organizador", "✉️ Carta e Entrevista", "👤 Conta grátis"].index(st.session_state.page), key="nav_top", label_visibility="collapsed")
+menu_choice = st.selectbox("Escolha uma ferramenta", PAGES, index=PAGES.index(st.session_state.page), key="nav_top", label_visibility="collapsed")
 if menu_choice != st.session_state.page:
     st.session_state.page = menu_choice
     st.rerun()
@@ -102,7 +99,7 @@ if page == "🏠 Início":
     with c2: st.markdown('<div class="card"><h3>🤖 Assistente de IA</h3><p>Responda perguntas e receba um resumo adaptado, pronto pra ATS.</p></div>', unsafe_allow_html=True)
     with c3: st.markdown('<div class="card"><h3>🗂️ Organizador</h3><p>Acompanhe cada candidatura, da inscrição à entrevista.</p></div>', unsafe_allow_html=True)
     st.markdown("### Comece agora")
-    st.markdown("Use o menu ao lado para abrir a análise de currículo, o assistente ou a busca de vagas. É grátis.")
+    st.markdown("Use o menu acima para abrir a análise de currículo, o assistente ou a busca de vagas. É grátis.")
     m1, m2, m3 = st.columns(3)
     m1.metric("Ferramentas", "7")
     m2.metric("Custo", "R$ 0")
@@ -217,15 +214,7 @@ elif page == "✉️ Carta e Entrevista":
 
 elif page == "👤 Conta grátis":
     st.markdown("## 👤 Entrar / Criar conta grátis")
-    st.markdown("Crie sua conta grátis para salvar suas análises. Sem cartão, sem plano pago.")
-    c1, c2 = st.columns(2)
-    with c1:
-        if GOOGLE_CLIENT_ID: st.link_button("🔵 Entrar com Google", f"https://accounts.google.com/o/oauth2/v2/auth?client_id={GOOGLE_CLIENT_ID}&redirect_uri={APP_URL}&response_type=code&scope=openid%20email%20profile")
-        else: st.markdown('<div class="card"><h3>🔵 Google</h3><p>Em breve, com a chave configurada.</p></div>', unsafe_allow_html=True)
-    with c2:
-        if LINKEDIN_CLIENT_ID: st.link_button("🔷 Entrar com LinkedIn", f"https://www.linkedin.com/oauth/v2/authorization?client_id={LINKEDIN_CLIENT_ID}&redirect_uri={APP_URL}&response_type=code&scope=openid%20profile%20email")
-        else: st.markdown('<div class="card"><h3>🔷 LinkedIn</h3><p>Em breve, com a chave configurada.</p></div>', unsafe_allow_html=True)
-    st.divider()
+    st.markdown("Crie sua conta grátis com e-mail e senha. Sem cartão, sem plano pago.")
     mode = st.radio("O que você quer fazer?", ["Criar conta grátis", "Entrar"])
     name = st.text_input("Nome") if mode == "Criar conta grátis" else ""
     email = st.text_input("E-mail"); pw = st.text_input("Senha", type="password")
