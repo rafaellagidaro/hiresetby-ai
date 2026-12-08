@@ -17,18 +17,23 @@ st.set_page_config(page_title="Hiresetby AI — Emprego com IA, grátis", page_i
 
 st.markdown("""
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800;900&display=swap');
 html, body, [class*="css"] { font-family: 'Inter', sans-serif; }
-.stApp { background: linear-gradient(180deg, #0b1020 0%, #111827 55%, #0b1020 100%); color: #f8fafc; }
-.hero { background: linear-gradient(135deg, #7c3aed 0%, #2563eb 55%, #06b6d4 100%); padding: 36px 32px; border-radius: 24px; margin-bottom: 24px; }
-.hero h1 { font-size: 42px; line-height: 1.05; margin: 0; color: white; }
-.hero p { font-size: 18px; color: #e0e7ff; margin-top: 12px; }
-.card { background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.12); border-radius: 20px; padding: 20px; margin-bottom: 16px; }
-.card h3 { margin-top: 0; }
-.stButton>button { background: linear-gradient(90deg, #7c3aed, #2563eb); color: white; border: none; border-radius: 999px; padding: 0.7em 1.6em; font-weight: 700; }
-.stButton>button:hover { opacity: 0.9; }
-div[data-testid="stMetric"] { background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.12); border-radius: 16px; padding: 12px; }
-section[data-testid="stSidebar"] { background: #0f172a; }
+#MainMenu, footer, header { visibility: hidden; }
+.stApp { background: #080b14; color: #f8fafc; }
+.block-container { padding-top: 1.5rem; max-width: 1100px; }
+.hero { background: radial-gradient(1200px 400px at 20% 0%, #7c3aed55, transparent), linear-gradient(135deg, #7c3aed 0%, #2563eb 55%, #06b6d4 100%); padding: 48px 36px; border-radius: 28px; margin-bottom: 28px; box-shadow: 0 20px 60px rgba(124,58,237,0.35); }
+.hero h1 { font-size: 46px; line-height: 1.05; margin: 0; color: white; font-weight: 900; letter-spacing: -1px; }
+.hero p { font-size: 19px; color: #e0e7ff; margin-top: 14px; max-width: 640px; }
+.pill { display: inline-block; background: rgba(255,255,255,0.18); border: 1px solid rgba(255,255,255,0.3); color: white; padding: 6px 14px; border-radius: 999px; font-size: 13px; font-weight: 700; margin-bottom: 16px; }
+.card { background: linear-gradient(180deg, rgba(255,255,255,0.09), rgba(255,255,255,0.04)); border: 1px solid rgba(255,255,255,0.14); border-radius: 22px; padding: 24px; margin-bottom: 16px; box-shadow: 0 10px 30px rgba(0,0,0,0.25); }
+.card h3 { margin-top: 0; font-size: 20px; }
+.card p { color: #cbd5e1; }
+.stButton>button { background: linear-gradient(90deg, #7c3aed, #2563eb); color: white; border: none; border-radius: 999px; padding: 0.75em 1.8em; font-weight: 800; box-shadow: 0 8px 24px rgba(124,58,237,0.45); }
+.stButton>button:hover { transform: translateY(-1px); opacity: 0.95; }
+div[data-testid="stMetric"] { background: linear-gradient(180deg, rgba(255,255,255,0.09), rgba(255,255,255,0.03)); border: 1px solid rgba(255,255,255,0.14); border-radius: 18px; padding: 16px; }
+section[data-testid="stSidebar"] { background: #0b1120; border-right: 1px solid rgba(255,255,255,0.08); }
+h1, h2, h3 { letter-spacing: -0.5px; }
 </style>
 """, unsafe_allow_html=True)
 
@@ -81,7 +86,7 @@ with st.sidebar:
     st.markdown("**100% grátis**\n\nSem cartão, sem plano pago.")
 
 if page == "🏠 Início":
-    st.markdown('<div class="hero"><h1>Seu próximo emprego começa com um currículo que passa no filtro.</h1><p>Analise seu currículo, veja seu match com a vaga, adapte com IA e organize suas candidaturas, tudo grátis.</p></div>', unsafe_allow_html=True)
+    st.markdown('<div class="hero"><span class="pill">✦ 100% GRÁTIS • SEM CARTÃO</span><h1>Seu próximo emprego começa com um currículo que passa no filtro.</h1><p>Analise seu currículo, veja seu match com a vaga, adapte com IA e organize suas candidaturas, tudo grátis.</p></div>', unsafe_allow_html=True)
     c1, c2, c3 = st.columns(3)
     with c1: st.markdown('<div class="card"><h3>📄 Match 0 a 100</h3><p>Cole o currículo e a vaga e veja o que combina e o que falta.</p></div>', unsafe_allow_html=True)
     with c2: st.markdown('<div class="card"><h3>🤖 Assistente de IA</h3><p>Responda perguntas e receba um resumo adaptado, pronto pra ATS.</p></div>', unsafe_allow_html=True)
