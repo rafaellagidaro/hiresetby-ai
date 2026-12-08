@@ -4,6 +4,8 @@ import streamlit as st
 import pandas as pd
 
 API_URL = os.environ.get("API_URL", "http://localhost:8000").rstrip("/")
+if not API_URL.startswith("http://") and not API_URL.startswith("https://"):
+    API_URL = "https://" + API_URL
 
 st.set_page_config(page_title="Hiresetby AI", page_icon="🚀", layout="wide")
 
