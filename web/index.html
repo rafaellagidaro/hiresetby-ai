@@ -6,7 +6,7 @@
 <title>Hiresetby AI — Currículos que recebem resposta, grátis</title>
 <meta name="description" content="Hiresetby AI analisa seu currículo, mostra seu match com a vaga, adapta com IA e organiza suas candidaturas. Tudo grátis, sem cartão.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&family=Plus+Jakarta+Sans:wght@700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script>if(window.pdfjsLib){pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";}</script>
@@ -30,28 +30,43 @@
 <!-- HOME -->
 <main id="view-home" class="view active">
   <section class="hero">
-    <span class="eyebrow">✦ 100% grátis • Sem cartão • Sem plano pago</span>
-    <h1>Envie currículos que <mark>recebem resposta.</mark></h1>
-    <p>A Hiresetby AI analisa seu currículo, encontra vagas que combinam com você e adapta cada candidatura, para você parar de esperar e começar a ser chamada.</p>
-    <div class="hero-cta">
-      <button class="btn" data-go="verificador">Começar grátis →</button>
-      <button class="btn ghost" data-go="verificador">Testar o verificador ATS grátis</button>
-    </div>
-    <p class="micro">Sem cartão de crédito • Funciona no celular • Seus dados ficam no seu navegador</p>
-    <div class="demo">
-      <div class="demo-bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span style="margin-left:10px;color:#5B6478;font-size:13px">app.hiresetby.ai</span></div>
-      <div class="demo-body">
-        <span class="tag">SUGESTÕES DE VAGAS PARA VOCÊ</span>
-        <h3 style="margin:12px 0">Vagas ordenadas por compatibilidade</h3>
-        <p>Analista de Dados Júnior — 92% de match &nbsp;•&nbsp; Social Media Júnior — 88% &nbsp;•&nbsp; Suporte Júnior — 81%</p>
-        <button class="btn small" data-go="vagas">Ver minhas vagas com match →</button>
+    <div class="hero-grid">
+      <div>
+        <span class="eyebrow"><i></i> 100% grátis • Sem cartão • Sem plano pago</span>
+        <h1>Envie currículos que <mark>recebem resposta.</mark></h1>
+        <p>A Hiresetby AI analisa seu currículo, encontra vagas que combinam com você e adapta cada candidatura, para você parar de esperar e começar a ser chamada.</p>
+        <div class="hero-cta">
+          <button class="btn" data-go="verificador">Começar grátis →</button>
+          <button class="btn ghost" data-go="verificador">Testar o verificador ATS grátis</button>
+        </div>
+        <p class="micro">Sem cartão de crédito • Funciona no celular • Seus dados ficam no seu navegador</p>
+        <div class="proof">
+          <div class="avatars" aria-hidden="true"><span style="background:#F97316">AN</span><span style="background:#0D9488">BR</span><span style="background:#12233F">CA</span><span style="background:#F59E0B">JU</span></div>
+          <div><span class="stars">★★★★★</span> <b>Feito para quem busca o primeiro emprego</b><small>Exemplos ilustrativos, não avaliações reais de usuários.</small></div>
+        </div>
+      </div>
+      <div class="mock" aria-label="Prévia do produto">
+        <div class="mock-bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span>app.hiresetby.ai</span></div>
+        <div class="mock-body">
+          <div class="mock-score">
+            <div class="mock-ring"><svg width="118" height="118" viewBox="0 0 118 118"><circle cx="59" cy="59" r="50" fill="none" stroke="#F1E7D8" stroke-width="11"/><circle cx="59" cy="59" r="50" fill="none" stroke="#F97316" stroke-width="11" stroke-linecap="round" stroke-dasharray="314" stroke-dashoffset="41"/></svg><b>87</b></div>
+            <div><h3>Muito bom</h3><p>Nota do currículo, de 0 a 100.<br>Entre os melhores para o ATS.</p><span class="pill">✓ Pronto para enviar</span></div>
+          </div>
+          <div class="mock-jobs">
+            <div class="mock-job"><div><b>Analista de Dados Júnior</b><small>Remoto • SQL, Python, Power BI</small></div><span class="match">92%</span></div>
+            <div class="mock-job"><div><b>Social Media Júnior</b><small>Híbrido • Instagram, CapCut, métricas</small></div><span class="match">88%</span></div>
+            <div class="mock-job"><div><b>Suporte Júnior</b><small>Remoto • Atendimento, tickets</small></div><span class="match">81%</span></div>
+          </div>
+          <div class="mock-foot"><span>Exemplo de análise, não uma vaga real.</span><button class="btn small" data-go="vagas">Ver minhas vagas →</button></div>
+        </div>
       </div>
     </div>
   </section>
-  <div class="stats">
+  <div class="stats-band">
     <div class="stat"><b>7</b><span>ferramentas gratuitas</span></div>
     <div class="stat"><b>R$ 0</b><span>para sempre, sem pegadinha</span></div>
     <div class="stat"><b>0 a 100</b><span>nota do currículo na hora</span></div>
+    <div class="stat"><b>&lt; 2 min</b><span>da análise ao resumo adaptado</span></div>
   </div>
   <section class="section">
     <span class="tag">COMO FUNCIONA</span>
@@ -73,6 +88,51 @@
       <div class="card"><div class="icon">🗂️</div><h3>Sua candidatura, organizada</h3><p>Quadro Kanban com Sugestões, Preparação, Entrevista e Proposta.</p><button class="btn ghost small" data-go="organizador" style="margin-top:14px">Abrir organizador →</button></div>
       <div class="card"><div class="icon">✉️</div><h3>Carta de apresentação</h3><p>Gere a carta a partir da vaga, baixe em texto e prepare-se pra entrevista.</p><button class="btn ghost small" data-go="carta" style="margin-top:14px">Gerar carta →</button></div>
       <div class="card"><div class="icon">🔮</div><h3>Previsão com XGBoost</h3><p>Modelo que prevê se um candidato tende a responder ou ser ignorado.</p><button class="btn ghost small" data-go="previsao" style="margin-top:14px">Testar previsão →</button></div>
+    </div>
+  </section>
+  <section class="section">
+    <span class="tag">PRÉVIA DO PRODUTO</span>
+    <h2>Veja o resultado antes de se cadastrar.</h2>
+    <p class="lead">Nota, vagas ordenadas e candidaturas organizadas, na mesma tela. Sem cadastro obrigatório para testar.</p>
+    <div class="preview">
+      <div class="panel">
+        <h3>Verificador ATS, na hora</h3>
+        <p>Cole o currículo e a vaga e receba a nota com Abrangência, Estrutura e Clareza, além do que já combina e do que falta.</p>
+        <div class="ring-wrap"><div class="ring" style="width:118px;height:118px"><svg width="118" height="118" viewBox="0 0 118 118" style="transform:rotate(-90deg)"><circle cx="59" cy="59" r="50" fill="none" stroke="#F1E7D8" stroke-width="11"/><circle cx="59" cy="59" r="50" fill="none" stroke="#F97316" stroke-width="11" stroke-linecap="round" stroke-dasharray="314" stroke-dashoffset="41"/></svg><b style="position:absolute;inset:0;display:grid;place-items:center;font-size:30px">87</b></div>
+        <div style="flex:1;min-width:200px"><b>Abrangência 92%</b><div class="bar"><i style="width:92%"></i></div><b>Estrutura 85%</b><div class="bar"><i style="width:85%"></i></div><b>Clareza 78%</b><div class="bar"><i style="width:78%"></i></div></div></div>
+        <button class="btn small" data-go="verificador" style="margin-top:6px">Testar minha nota →</button>
+      </div>
+      <div class="panel">
+        <h3>Organizador em Kanban</h3>
+        <p>Suas candidaturas em Sugestões, Preparação, Entrevista e Proposta, sem planilha e sem perder o fio.</p>
+        <div class="mini-kanban">
+          <div class="mini-col"><b>Sugestões</b><div class="mini-card">Analista de Dados Jr.</div><div class="mini-card">Social Media Jr.</div></div>
+          <div class="mini-col"><b>Preparação</b><div class="mini-card">Suporte Jr.</div></div>
+          <div class="mini-col"><b>Entrevista</b><div class="mini-card">Social Media Jr.</div></div>
+        </div>
+        <button class="btn ghost small" data-go="organizador" style="margin-top:16px">Abrir organizador →</button>
+      </div>
+    </div>
+  </section>
+  <section class="section">
+    <span class="tag">QUEM USA</span>
+    <h2>Para quem está buscando o primeiro emprego.</h2>
+    <div class="quotes">
+      <div class="quote"><div class="stars">★★★★★</div><p>“Finalmente entendi por que meu currículo não passava no filtro. A nota e o que faltava estavam na minha cara.”</p><footer><span class="avatar" style="background:#F97316">AN</span><div><b>Ana</b><small>Exemplo ilustrativo</small></div></footer></div>
+      <div class="quote"><div class="stars">★★★★★</div><p>“O assistente me fez responder uma pergunta por vez. Em minutos eu tinha um resumo adaptado pra vaga.”</p><footer><span class="avatar" style="background:#0D9488">BR</span><div><b>Bruno</b><small>Exemplo ilustrativo</small></div></footer></div>
+      <div class="quote"><div class="stars">★★★★★</div><p>“Passei a focar só nas vagas com match alto, em vez de me candidatar a tudo e não receber resposta.”</p><footer><span class="avatar" style="background:#12233F">CA</span><div><b>Camila</b><small>Exemplo ilustrativo</small></div></footer></div>
+    </div>
+    <p class="fineprint">Depoimentos acima são exemplos ilustrativos de como o produto ajuda, não avaliações reais de usuários.</p>
+  </section>
+  <section class="section">
+    <div class="free-box">
+      <div>
+        <span class="tag">TUDO GRÁTIS</span>
+        <h2 style="margin-top:12px">Tudo grátis. Sem plano pago escondido.</h2>
+        <p>Em outras ferramentas, adaptar o currículo por vaga e gerar a carta são pagos. Aqui, as 7 ferramentas são gratuitas.</p>
+        <ul><li>Pontuação e verificador ATS</li><li>Assistente de currículo com checklist ATS</li><li>Vagas com match e organizador Kanban</li><li>Carta de apresentação e preparação pra entrevista</li><li>Previsão com XGBoost</li></ul>
+      </div>
+      <div class="free-price"><b>R$ 0</b><span>para sempre<br>sem cartão, sem assinatura</span><br><button class="btn" data-go="verificador" style="margin-top:18px">Começar grátis →</button></div>
     </div>
   </section>
   <section class="section">
