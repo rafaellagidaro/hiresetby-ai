@@ -19,7 +19,4 @@ services:
       - key: PYTHON_VERSION
         value: 3.11.0
       - key: API_URL
-        fromService:
-          type: web
-          name: hiresetby-api
-          property: host
+        value: https://hiresetby-api.onrender.com
