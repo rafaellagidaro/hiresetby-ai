@@ -1136,14 +1136,9 @@ $("#btnPredict")?.addEventListener("click", async ()=>{
 // análise feita, o bot diz que precisa do currículo e da vaga no
 // Verificador primeiro. Histórico: últimas 20 mensagens, no navegador.
 const CHAT_KEY="hiresetby_chat";
-const CHAT_CHIPS=[
-  {label:"Como funciona o Verificador?", text:"Como funciona o Verificador?"},
-  {label:"Como melhorar meu match?", text:"Como melhorar meu match?"},
-  {label:"Me ajuda com a entrevista", text:"Me ajuda com a entrevista"},
-  {label:"O que é a Previsão?", text:"O que é a Previsão?"},
-  {label:"Colar meu currículo e a vaga", text:"Quero colar meu currículo e a vaga"},
-  {label:"Melhorar meu currículo com o Pedrinho", text:"Quero melhorar meu currículo com o Pedrinho"},
-];
+// Sem chips de opção: o chat abre só com a saudação e a pessoa digita
+// o que precisa em texto livre. Cada resposta do Pedrinho sugere no
+// máximo UMA ação, um único botão, para não poluir a conversa.
 function lastMatchScore(){
   try{
     const raw=localStorage.getItem("hiresetby_last_match");
@@ -1163,11 +1158,10 @@ function saveChatContext(ctx){
   try{ if(ctx) localStorage.setItem(CHAT_CTX_KEY,JSON.stringify(ctx)); else localStorage.removeItem(CHAT_CTX_KEY); }catch{}
 }
 let chatFlow=null; // null | "awaitCv" | "awaitJob"
+// Uma só sugestão por resposta: o Verificador é o ponto de partida
+// de quase tudo (match, adaptação e download do currículo).
 const CHAT_TOOL_LINKS=[
   {label:"Abrir o Verificador", view:"verificador"},
-  {label:"Gerar carta", view:"carta"},
-  {label:"Treinar entrevista", view:"carta"},
-  {label:"Ver vagas", view:"vagas"},
 ];
 // Roda o matchScore existente sobre o currículo e a vaga colados no
 // chat e devolve a resposta completa, sem inventar experiência.
@@ -1381,16 +1375,12 @@ function saveChat(msgs){
   try{ localStorage.setItem(CHAT_KEY,JSON.stringify(msgs.slice(-20))); }catch{}
 }
 let chatMsgs=loadChat();
-// Blocos ao fim da conversa (chips, links de ferramenta, ações finais):
-// só os do turno atual, sempre abaixo da última mensagem, dentro da
-// área rolável, renderizados junto com as mensagens. Antes, os chips
-// ficavam fixos fora da conversa e nunca sumiam, e os botões de ação
-// eram anexados direto ao DOM e apagados a cada chatRender, então a
-// conversa parecia subir e as opções antigas se amontoavam na tela.
+// Blocos ao fim da conversa (no máximo um link de ferramenta, ou as
+// ações finais do currículo): só os do turno atual, sempre abaixo da
+// última mensagem, dentro da área rolável, renderizados junto com as
+// mensagens. Não há chips de opção: a pessoa digita o que precisa.
 let chatTrailingBlocks=[];
 function chatSetTrailing(blocks){ chatTrailingBlocks=blocks||[]; }
-function chatShowDefaultChips(){ chatSetTrailing([{kind:"chips", items:CHAT_CHIPS}]); chatRender(); }
-function chatAppendChips(){ chatTrailingBlocks.push({kind:"chips", items:CHAT_CHIPS}); chatRender(); }
 // Rola a área de mensagens só depois que o navegador calculou o layout do
 // painel. Definir scrollTop no mesmo instante em que o painel sai de
 // display:none (ou quando o teclado virtual muda o viewport) mede uma
@@ -1406,15 +1396,7 @@ function chatScrollToEnd(){
 }
 function chatRenderTrailing(box){
   chatTrailingBlocks.forEach(b=>{
-    if(b.kind==="chips"){
-      const row=document.createElement("div"); row.className="chat-chips";
-      b.items.forEach(c=>{
-        const btn=document.createElement("button"); btn.type="button"; btn.textContent=c.label;
-        btn.addEventListener("click",()=>chatSend(c.text));
-        row.appendChild(btn);
-      });
-      box.appendChild(row);
-    } else if(b.kind==="links"){
+    if(b.kind==="links"){
       const wrap=document.createElement("div"); wrap.className="chat-go";
       (b.links||[]).forEach(l=>{
         const btn=document.createElement("button"); btn.type="button"; btn.textContent=l.label;
@@ -1466,7 +1448,6 @@ function chatAdd(role,text){
 }
 function chatGreet(){
   chatAdd("bot","Oi, eu sou o Pedrinho. Como posso te ajudar?");
-  chatShowDefaultChips();
 }
 function chatRenderFinalActions(){
   chatTrailingBlocks.push({kind:"final"});
@@ -1476,8 +1457,9 @@ function chatRenderActions(actions){
   chatTrailingBlocks.push({kind:"actions", actions:actions||[]});
   chatRender();
 }
+// No máximo um botão de sugestão por resposta do Pedrinho.
 function chatRenderLinks(links){
-  chatTrailingBlocks.push({kind:"links", links:links||[]});
+  chatTrailingBlocks.push({kind:"links", links:(links||[]).slice(0,1)});
   chatRender();
 }
 function chatSend(text){
@@ -1495,7 +1477,7 @@ function chatSend(text){
     typing.remove();
     // entrevista guiada: a mensagem é a resposta da pergunta atual
     const cancel=/^(cancelar|parar|desistir|esquecer)$/.test(normText(msg));
-    if(cancel && chatInterview){ chatInterview=null; chatAdd("bot","Tudo bem, parei a entrevista. Os bullets que já sugeri continuam acima, e você pode recomeçar quando quiser."); chatAppendChips(); return; }
+    if(cancel && chatInterview){ chatInterview=null; chatAdd("bot","Tudo bem, parei a entrevista. Os bullets que já sugeri continuam acima, e você pode recomeçar quando quiser. É só me dizer o que você precisa."); return; }
     if(chatInterview){
       const q=chatInterview.questions[chatInterview.step];
       chatInterview.answers.push(msg);
@@ -1512,13 +1494,12 @@ function chatSend(text){
         chatInterview=null;
         chatAdd("bot",last+fin.text);
         chatRenderFinalActions();
-        chatRenderLinks(fin.links);
       }
       return;
     }
     // fluxo de colar currículo e vaga, em ordem
     const cancel2=cancel;
-    if(cancel2 && chatFlow){ chatFlow=null; chatAdd("bot","Tudo bem, cancelei. Quando quiser, é só pedir para colar o currículo e a vaga de novo."); chatAppendChips(); return; }
+    if(cancel2 && chatFlow){ chatFlow=null; chatAdd("bot","Tudo bem, cancelei. Quando quiser, é só me dizer que quer colar o currículo e a vaga de novo."); return; }
     if(chatFlow==="awaitCv"){
       saveChatContext({cv:msg, job:"", score:0, found:[], missing:[], date:new Date().toISOString()});
       chatFlow="awaitJob";
@@ -1532,15 +1513,13 @@ function chatSend(text){
       const ans=chatMatchReply(cv||msg,msg);
       chatAdd("bot",ans.text);
       chatRenderLinks(ans.links);
-      chatAppendChips();
       return;
     }
     const ans=chatAnswerFor(msg);
     if(ans.flow) chatFlow=ans.flow;
     chatAdd("bot",ans.text);
-    if(ans.links) { chatRenderLinks(ans.links); chatAppendChips(); }
-    else if(ans.go) { chatRenderLinks([{label:ans.goLabel||"Abrir ferramenta", view:ans.go}]); chatAppendChips(); }
-    else chatShowDefaultChips();
+    if(ans.links) { chatRenderLinks(ans.links); }
+    else if(ans.go) { chatRenderLinks([{label:ans.goLabel||"Abrir ferramenta", view:ans.go}]); }
   },600);
 }
 function toggleChat(open){
@@ -1574,7 +1553,7 @@ $("#chatClear")?.addEventListener("click",()=>{
 });
 $("#chatSend")?.addEventListener("click",()=>{ const i=$("#chatInput"); chatSend(i.value); i.value=""; i.focus(); });
 $("#chatInput")?.addEventListener("keydown",e=>{ if(e.key==="Enter"){ e.preventDefault(); $("#chatSend").click(); } });
-if(!chatMsgs.length) chatGreet(); else { chatShowDefaultChips(); }
+if(!chatMsgs.length) chatGreet(); else { chatRender(); }
 if(typeof window!=="undefined"){ window.__chatbot={answerFor:chatAnswerFor,send:chatSend,load:loadChat,lastMatch:lastMatchScore,CHAT_KEY,getContext:getChatContext,matchReply:chatMatchReply,buildInterview:buildInterviewQuestions,getInterview:()=>chatInterview,getFinalCv:()=>chatInterviewFinal,downloadCv:chatDownloadCv,copyCv:chatCopyCv,downloadPdf:chatDownloadPdf,getMsgs:()=>chatMsgs,getTrailing:()=>chatTrailingBlocks,toggle:toggleChat}; }
 
 // ---- Conta grátis (localStorage) ----
