@@ -119,6 +119,45 @@ $("#btnMatch")?.addEventListener("click", ()=>{
     <h3>❌ Falta no currículo</h3><p>${missing.slice(0,30).map(w=>`<span class="chip miss">${esc(w)}</span>`).join("")||"Nada faltando."}</p>`;
   ring($("#ring1"),score);
   $("#btnDownloadMatch").classList.remove("hidden");
+  $("#btnAdaptMatch").classList.remove("hidden");
+  $("#adaptResult").innerHTML="";
+  $("#btnAdaptMatch").onclick=()=>{
+    const name=($("#cvName")?.value||"").trim()
+      || extractNameFromCv(cv)
+      || (localStorage.getItem("hiresetby_session")||"").trim();
+    const jobTitle=job.split("\n")[0].trim().slice(0,80);
+    const adaptedCV=buildAdaptedCV(cv,job,found,missing,name);
+    const adapted=adaptedCV.summary;
+    // recalcula o match com o NOVO currículo, com a mesma lógica de
+    // antes, sem inventar nada: o número é honesto, vem do texto novo.
+    const newMatch=matchScore(adaptedCVText(adaptedCV),job);
+    const out=$("#adaptResult");
+    const prevSection=(label,val)=>val?`<h3>${esc(label)}</h3><p>${esc(val).replace(/\n/g,"<br>")}</p>`:"";
+    out.innerHTML=`
+      <h3>✨ Novo currículo pra vaga</h3>
+      <p class="micro">Currículo completo, gerado só com o que já está no seu currículo. Nada foi inventado, leia antes de baixar.</p>
+      <div class="result ${newMatch.score>=80?"ok":"warn"}">Match antes: ${score}% / Match com o currículo adaptado: ${newMatch.score}%</div>
+      ${newMatch.missing.length?`<p><b>Ainda faltam:</b> ${newMatch.missing.slice(0,20).map(esc).join(", ")}</p><p class="note">Só inclua se você realmente tiver essa experiência/ferramenta, não invente.</p>`:`<p><b>Nenhuma palavra da vaga faltando.</b></p>`}
+      <div class="card" id="adaptPreview" style="background:#0e1526">
+        ${adaptedCV.name?`<h2 style="margin-top:0">${esc(adaptedCV.name)}</h2>`:""}
+        ${adaptedCV.contact?`<p class="micro">${esc(adaptedCV.contact)}</p>`:""}
+        ${prevSection("Objetivo",adaptedCV.objective)}
+        ${prevSection("Resumo",adaptedCV.summary)}
+        ${adaptedCV.skills.length?`<h3>Competências técnicas</h3><p>${adaptedCV.skills.map(w=>`<span class="chip">${esc(w)}</span>`).join("")}</p>`:""}
+        ${prevSection("Experiência",adaptedCV.experience)}
+        ${prevSection("Projetos",adaptedCV.projects)}
+        ${prevSection("Formação",adaptedCV.education)}
+        ${prevSection("Cursos e certificações",adaptedCV.courses)}
+        ${prevSection("Idiomas",adaptedCV.languages)}
+      </div>
+      <h3>✅ Palavras pra manter em destaque</h3><p>${found.slice(0,30).map(w=>`<span class="chip">${esc(w)}</span>`).join("")||"Nenhuma."}</p>
+      <h3>⚠️ Palavras que faltam</h3><p>${missing.slice(0,30).map(w=>`<span class="chip miss">${esc(w)}</span>`).join("")||"Nenhuma."}</p>
+      <p class="note">Só inclua se você realmente tiver essa experiência/ferramenta, não invente.</p>
+      <button class="btn" id="btnDownloadAdapted" style="margin-top:10px">⬇️ Baixar currículo adaptado</button>`;
+    $("#btnDownloadAdapted").onclick=()=>{
+      downloadDoc(buildCurriculoDoc(adaptedCV), slugifyName(name));
+    };
+  };
   $("#btnDownloadMatch").onclick=()=>{
     // Ordem do nome: 1) campo digitado, 2) primeira linha do curriculo
     // colado, quando parece nome de pessoa, 3) conta logada, 4) em branco.
@@ -153,6 +192,143 @@ function extractNameFromCv(cv){
   if(words.some(w=>bad.test(w)||/\d/.test(w)||!(/^[A-ZÀ-Ú][a-zà-ú]+$/.test(w)||/^(dos|das|do|da|de)$/.test(w)))) return "";
   return words.join(" ");
 }
+
+// ---- Adaptar currículo pra vaga (só com fatos do CV colado) ----
+// Pega frases reais do currículo, na ordem original, prefere as que
+// contêm palavras que combinam com a vaga. Não inventa experiência,
+// empresa, data, habilidade ou certificação: tudo vem do texto colado.
+function cvSentences(cv){
+  const lines=(cv||"").split("\n").map(l=>l.trim()).filter(Boolean);
+  const out=[];
+  lines.forEach(l=>{
+    // ignora nome no topo, contato, links e títulos de seção
+    if(/@|linkedin|github|http|www\.|\(\d{2}\)|\d{5}-\d{4}/i.test(l)) return;
+    if(/^(resumo|objetivo|perfil|experiência|experiencia|formação|formacao|habilidades|competências|projetos|cursos|idiomas|contato|dados pessoais)\s*:?\s*$/i.test(l)) return;
+    // uma linha pode ter mais de uma frase
+    l.split(/(?<=[.!])\s+/).forEach(s=>{
+      s=s.trim().replace(/\s+/g," ");
+      if(s.length>=25) out.push(s);
+    });
+  });
+  return out;
+}
+function buildAdaptedSummary(cv, job, found, missing){
+  const jobTitle=(job||"").split("\n")[0].trim().slice(0,80);
+  const sents=cvSentences(cv);
+  const foundNorm=found.map(w=>w.toLowerCase());
+  const scored=sents.map(s=>{
+    const low=normText(s);
+    let n=0; foundNorm.forEach(w=>{ if(low.includes(w.replace(/_/g," "))) n++; });
+    return {s,n};
+  });
+  // 1 ou 2 frases reais com mais palavras que combinam, na ordem original
+  const picked=scored.filter(x=>x.n>0).sort((a,b)=>b.n-a.n).slice(0,2)
+    .sort((a,b)=>sents.indexOf(a.s)-sents.indexOf(b.s)).map(x=>x.s);
+  if(!picked.length && sents.length) picked.push(sents[0]);
+  const parts=[...picked];
+  // frase de habilidades: só palavras que já estão no CV (found)
+  if(found.length) parts.push(`Habilidades que já combinam com a vaga: ${found.slice(0,12).join(", ")}.`);
+  // frase de formação: só se houver uma linha de formação no CV.
+  // Se existir, ela entra no lugar da 2ª frase de experiência, para o
+  // resumo ficar em 3 frases: experiência, habilidades e formação.
+  const formLine=sents.find(s=>/fiap|ciência da computação|ciencia da computacao|graduação|graduacao|bacharel|curso|ensino|formação|formacao/i.test(s));
+  if(formLine && !parts.includes(formLine)){
+    if(picked.length>1) parts.splice(1,1,formLine);
+    else parts.push(formLine);
+  }
+  // 2 a 3 frases no total
+  return parts.slice(0,3).join(" ");
+}
+if(typeof window!=="undefined"){ window.buildAdaptedSummary=buildAdaptedSummary; }
+
+// Extrai o texto de uma seção do CV colado. Entende dois formatos:
+// título sozinho numa linha ("Experiência") e linha rotulada
+// ("Experiência: Analista na Cloudworkers..."), que é o formato mais
+// comum no texto colado. Devolve "" quando a seção não existe.
+function extractSection(cv, headerRe){
+  const lines=(cv||"").split("\n").map(l=>l.trim());
+  const labelRe=/^(resumo|objetivo|perfil|experiência|experiencia|formação|formacao|educação|educacao|habilidades|competências|competencias|projetos|cursos|certificações|certificacoes|idiomas|contato|dados pessoais)\s*:?\s*(.*)$/i;
+  let current=null, out=[];
+  const sectionOf=line=>{
+    const m=line.match(labelRe);
+    if(!m) return null;
+    // linha rotulada só conta como seção se o rótulo for curto; uma
+    // frase qualquer que comece com "Formação:" já é o rótulo dela.
+    return {label:m[1].toLowerCase(), rest:(m[2]||"").trim()};
+  };
+  for(const line of lines){
+    if(!line) continue;
+    const sec=sectionOf(line);
+    if(sec){
+      if(headerRe.test(sec.label)){ current="target"; if(sec.rest) out.push(sec.rest); }
+      else if(current==="target"){ break; }
+      else current="other";
+      continue;
+    }
+    if(current==="target") out.push(line);
+  }
+  return out.join("\n");
+}
+function contactFromCv(cv){
+  return (cv||"").split("\n").map(l=>l.trim())
+    .filter(l=>/@|linkedin|github|http|www\.|\(\d{2}\)|\d{5}-\d{4}/i.test(l))
+    .join(" | ");
+}
+// Monta o NOVO currículo completo pra vaga, só com fatos do CV colado:
+// nome e contato, objetivo = cargo da vaga, resumo adaptado, habilidades
+// reordenadas (palavras que combinam primeiro), experiência reordenada
+// pra enfatizar o que a vaga pede, projetos, formação, cursos e idiomas.
+// Seção sem dado é omitida. Nada é inventado.
+function buildAdaptedCV(cv, job, found, missing, name){
+  const jobTitle=(job||"").split("\n")[0].trim().slice(0,80);
+  const summary=buildAdaptedSummary(cv,job,found,missing);
+  // habilidades do CV: linha "Habilidades: ..." ou seção, senão as
+  // palavras que combinam (que já estão no CV, por definição do match)
+  let cvSkills=[];
+  const skillsLine=(cv||"").split("\n").map(l=>l.trim())
+    .find(l=>/habilidades|competências|competencias/i.test(l));
+  if(skillsLine){
+    const after=skillsLine.replace(/^[^:]*:/,"");
+    cvSkills=(after?after:extractSection(cv,/habilidades|competências|competencias/i))
+      .split(/[,;]/).map(s=>s.trim()).filter(s=>s.length>1 && s.length<40);
+  }
+  const norm=s=>normText(s).replace(/_/g," ").trim();
+  const skills=[...found];
+  cvSkills.forEach(s=>{ if(!skills.some(f=>norm(f)===norm(s))) skills.push(s); });
+  // experiência: frases reais do CV, reordenadas pela relevância pra vaga
+  const expSection=extractSection(cv,/experi/i);
+  const expSents=expSection?expSection.split("\n").filter(l=>l.length>=10)
+    : cvSentences(cv).filter(s=>!/fiap|ciência da computação|ciencia da computacao|graduação|graduacao/i.test(s));
+  const foundNorm=found.map(w=>w.toLowerCase());
+  const expScored=expSents.map(s=>{
+    const low=normText(s); let n=0;
+    foundNorm.forEach(w=>{ if(low.includes(w.replace(/_/g," "))) n++; });
+    return {s,n};
+  });
+  const experience=expScored.sort((a,b)=>b.n-a.n).map(x=>x.s).join("\n");
+  const education=extractSection(cv,/forma|educa/i)
+    || (cvSentences(cv).find(s=>/fiap|ciência da computação|ciencia da computacao|graduação|graduacao/i.test(s))||"");
+  return {
+    name:name||"",
+    contact:contactFromCv(cv),
+    objective:jobTitle,
+    summary,
+    skills,
+    experience,
+    projects:extractSection(cv,/projeto/i),
+    education,
+    courses:extractSection(cv,/curso|certifica/i),
+    languages:extractSection(cv,/idioma/i),
+    found:[] // já embutido em skills, pra não duplicar no .doc
+  };
+}
+// Texto do novo CV, pra recalcular o match com a mesma lógica de antes.
+function adaptedCVText(d){
+  return [d.name,d.contact,d.objective,d.summary,(d.skills||[]).join(", "),
+    d.experience,d.projects,d.education,d.courses,d.languages]
+    .filter(Boolean).join("\n");
+}
+if(typeof window!=="undefined"){ window.buildAdaptedCV=buildAdaptedCV; window.adaptedCVText=adaptedCVText; }
 
 // ---- Baixar currículo (.doc, Word, só no navegador) ----
 // Gera um arquivo .doc com marcação HTML compatível com o Word, com a
