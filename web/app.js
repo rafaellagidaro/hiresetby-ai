@@ -1,6 +1,6 @@
 // Hiresetby AI — client-side, free. No Google/LinkedIn. Email account in localStorage only.
 const API_URL = "https://hiresetby-api.onrender.com";
-const STOP = new Set("de da do das dos em para com por um uma uns umas e ou se que ao aos a o os as no na nos nas seu sua seus suas como mais sem ao que pra".split(" "));
+const STOP = new Set("de da do das dos em para com por um uma uns umas e ou se que ao aos a o os as no na nos nas seu sua seus suas como mais sem ao que pra junior pleno senior estagio remoto presencial hibrido requisitos desejavel obrigatorio vaga empresa salario beneficios jornada candidato candidata".split(" "));
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 const esc = s => s.replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -21,17 +21,53 @@ $$("[data-go]").forEach(b=>b.addEventListener("click",()=>show(b.dataset.go)));
 window.show = show;
 
 // ---- keywords / match ----
+// Corrige 3 defeitos encontrados no teste com o curriculo real da Raphaella:
+// 1) "Power BI" quebrava em "power" e "bi" (o "bi" sumia por ter 2 letras).
+// 2) plural/singular nao batiam: "dados" no curriculo vs "dado" na vaga, e vice-versa.
+// 3) palavra presente no curriculo aparecia como faltando por variacao de forma.
+const PHRASES=[
+  ["power bi","power_bi"],["powerbi","power_bi"],["machine learning","machine_learning"],
+  ["ciencia de dados","ciencia_de_dados"],["ciencia da computacao","ciencia_da_computacao"],
+  ["google cloud","google_cloud"],["amazon web services","amazon_web_services"],
+  ["data science","data_science"],["business intelligence","business_intelligence"],
+  ["banco de dados","banco_de_dados"],["excel avancado","excel_avancado"]
+];
+function normText(text){
+  let t=(text||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
+  PHRASES.forEach(([p,r])=>{ t=t.split(p).join(" "+r+" "); });
+  return t;
+}
+function stem(w){
+  // "dados" -> "dado", "analises" -> "analise", "ferramentas" -> "ferramenta"
+  if(w.length>4 && w.endsWith("es")) return w.slice(0,-2);
+  if(w.length>3 && w.endsWith("s")) return w.slice(0,-1);
+  return w;
+}
 function keywords(text){
-  const words=(text||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").match(/[a-z0-9+#.]+/g)||[];
+  const words=normText(text).match(/[a-z0-9_+#.]+/g)||[];
   const out=[];
-  words.forEach(w=>{ if(w.length>=3 && !STOP.has(w) && !out.includes(w)) out.push(w); });
+  words.forEach(w=>{
+    w=w.replace(/[.]+$/,"");
+    if(w.length>=3 && !STOP.has(w) && !out.includes(w)) out.push(w);
+  });
   return out;
 }
 function matchScore(cv, job){
-  const cvSet=new Set(keywords(cv)), jobWords=keywords(job);
-  const found=jobWords.filter(w=>cvSet.has(w)), missing=jobWords.filter(w=>!cvSet.has(w));
+  const cvNorm=normText(cv);
+  const cvWords=keywords(cv);
+  const cvSet=new Set(cvWords);
+  // inclui a forma singular/plural de cada palavra do curriculo
+  cvWords.forEach(w=>{ cvSet.add(stem(w)); if(!w.endsWith("s")) cvSet.add(w+"s"); });
+  const jobWords=keywords(job);
+  const found=[], missing=[];
+  jobWords.forEach(w=>{
+    const hit=cvSet.has(w) || cvSet.has(stem(w)) || cvNorm.includes(w.replace(/_/g," "));
+    (hit?found:missing).push(w);
+  });
   const score=jobWords.length?Math.round(100*found.length/jobWords.length):0;
-  return {score,found,missing};
+  // mostra "power bi" legivel, nao "power_bi"
+  const pretty=a=>a.map(w=>w.replace(/_/g," "));
+  return {score,found:pretty(found),missing:pretty(missing)};
 }
 function ring(el, score){
   const c=2*Math.PI*62;
@@ -123,7 +159,11 @@ function renderStep(){
       const job=$("#botJob").value.trim();
       if(!job||!answers.cargo){ $("#botResult").innerHTML=`<div class="note">Cole a vaga e responda pelo menos qual cargo você quer.</div>`; return; }
       const {score,missing}=matchScore(Object.values(answers).join(" "),job);
-      const resumo=`${answers.cargo} com experiência em ${answers.experiencia||"—"}\nHabilidades: ${answers.habilidades||"—"}\nResultado: ${answers.resultado||"—"}\nFormação: ${answers.formacao||"—"}`;
+      // evita "com experiência em Na Cloudworkers": tira o "na/no/em" inicial
+      // que a pessoa ja escreveu, e comeca a frase com maiuscula.
+      let exp=(answers.experiencia||"").trim().replace(/^(na|no|em|nos|nas|de|do|da)\s+/i,"");
+      exp=exp?exp.charAt(0).toUpperCase()+exp.slice(1):"—";
+      const resumo=`${answers.cargo} com experiência em ${exp}\nHabilidades: ${answers.habilidades||"—"}\nResultado: ${answers.resultado||"—"}\nFormação: ${answers.formacao||"—"}`;
       $("#botResult").innerHTML=`<h3>📝 Resumo adaptado pra copiar</h3><textarea readonly style="min-height:140px">${esc(resumo)}</textarea>
       <p><b>✅ Checklist ATS:</b> use as palavras exatas da vaga; evite tabelas, imagens e colunas; use títulos claros: Resumo, Experiência, Habilidades, Formação; coloque números e resultados; salve em PDF como Cargo_Nome.pdf.</p>
       <p><b>Match das suas respostas com a vaga: ${score}%</b></p>
@@ -179,21 +219,36 @@ $("#btnLetter")?.addEventListener("click", ()=>{
 });
 
 // ---- Previsão XGBoost ----
+async function wakeApi(ms){
+  // acorda a API no plano gratuito antes de prever, com 1 tentativa de aquecimento
+  try{
+    const ctrl=new AbortController(); const t=setTimeout(()=>ctrl.abort(),ms);
+    await fetch(API_URL+"/",{signal:ctrl.signal}); clearTimeout(t); return true;
+  }catch{ return false; }
+}
 $("#btnPredict")?.addEventListener("click", async ()=>{
   const out=$("#predictResult");
-  out.innerHTML=`<div class="note">Falando com a API... no plano gratuito ela pode levar até 1 minuto pra acordar. Aguarde.</div>`;
   const payload={tempo_resposta:Number($("#predTempo").value),feedback_bin:$("#predFeedback").value==="Sim"?1:0,score_curriculo:Number($("#predScore").value)};
-  try{
-    const ctrl=new AbortController(); const t=setTimeout(()=>ctrl.abort(),90000);
-    const res=await fetch(API_URL+"/predict",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload),signal:ctrl.signal});
-    clearTimeout(t);
-    if(!res.ok) throw new Error("API respondeu "+res.status);
-    const data=await res.json();
-    out.innerHTML=data.prediction===1
-      ? `<div class="result ok">✅ Provável resposta: Respondido</div><p>Resposta da API: ${esc(JSON.stringify(data))}</p>`
-      : `<div class="result warn">⚠️ Provável resposta: Ignorado</div><p>Resposta da API: ${esc(JSON.stringify(data))}</p>`;
-  }catch(e){
-    out.innerHTML=`<div class="note">Não consegui falar com a API agora (${esc(e.message||"tempo esgotado")}). Ela pode estar acordando no plano gratuito. Espere 1 minuto e tente de novo. As outras 6 ferramentas continuam funcionando, porque rodam no seu navegador.</div>`;
+  // tentativa 1: acorda a API, depois prevê (ate 90s). Se falhar, espera e tenta de novo.
+  for(let attempt=1; attempt<=2; attempt++){
+    out.innerHTML=`<div class="note">Falando com a API... tentativa ${attempt} de 2. No plano gratuito ela pode levar até 2 minutos pra acordar. Aguarde, não feche a página.</div>`;
+    try{
+      await wakeApi(90000);
+      const ctrl=new AbortController(); const t=setTimeout(()=>ctrl.abort(),90000);
+      const res=await fetch(API_URL+"/predict",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload),signal:ctrl.signal});
+      clearTimeout(t);
+      if(!res.ok) throw new Error("API respondeu "+res.status);
+      const data=await res.json();
+      out.innerHTML=data.prediction===1
+        ? `<div class="result ok">✅ Provável resposta: Respondido</div><p>Resposta da API: ${esc(JSON.stringify(data))}</p>`
+        : `<div class="result warn">⚠️ Provável resposta: Ignorado</div><p>Resposta da API: ${esc(JSON.stringify(data))}</p>`;
+      return;
+    }catch(e){
+      if(attempt===2){
+        out.innerHTML=`<div class="note">Não consegui falar com a API agora (${esc(e.message||"tempo esgotado")}), mesmo depois de 2 tentativas. Ela pode estar acordando no plano gratuito. Espere 1 minuto e tente de novo. As outras 6 ferramentas continuam funcionando, porque rodam no seu navegador.</div>`;
+      }
+      await new Promise(r=>setTimeout(r,15000));
+    }
   }
 });
 
