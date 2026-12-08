@@ -197,13 +197,32 @@ function extractNameFromCv(cv){
 // Pega frases reais do currículo, na ordem original, prefere as que
 // contêm palavras que combinam com a vaga. Não inventa experiência,
 // empresa, data, habilidade ou certificação: tudo vem do texto colado.
+// Cabeçalhos de seção conhecidos, normalizados (sem acento).
+// Uma linha só é cabeçalho se for EXATAMENTE um deles (com ou sem
+// dois-pontos no fim) ou "Cabeçalho: conteúdo" com dois-pontos.
+// Isso impede que "Experiência em atendimento..." (frase do Resumo)
+// seja lida como cabeçalho de Experiência, e que "CURSOS E
+// CERTIFICAÇÕES" vaze "E CERTIFICAÇÕES" como conteúdo.
+const KNOWN_HEADERS=["resumo","objetivo","perfil","experiencia","formacao","educacao","habilidades","competencias tecnicas","competencias","projetos","projeto","cursos e certificacoes","cursos","certificacoes","idiomas","contato","dados pessoais"];
+function normHeader(s){ return (s||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[:\s]+$/,"").trim(); }
+// Devolve {label, rest} se a linha for cabeçalho de seção, ou null.
+// rest só existe no formato rotulado "Cabeçalho: conteúdo".
+function sectionHeaderOf(line){
+  const norm=normHeader(line);
+  if(KNOWN_HEADERS.includes(norm)) return {label:norm, rest:""};
+  const m=line.match(/^([A-Za-zÀ-ú ]+):\s+(.+)$/);
+  if(m && KNOWN_HEADERS.includes(normHeader(m[1]))) return {label:normHeader(m[1]), rest:m[2].trim()};
+  return null;
+}
 function cvSentences(cv){
   const lines=(cv||"").split("\n").map(l=>l.trim()).filter(Boolean);
   const out=[];
   lines.forEach(l=>{
     // ignora nome no topo, contato, links e títulos de seção
     if(/@|linkedin|github|http|www\.|\(\d{2}\)|\d{5}-\d{4}/i.test(l)) return;
-    if(/^(resumo|objetivo|perfil|experiência|experiencia|formação|formacao|habilidades|competências|projetos|cursos|idiomas|contato|dados pessoais)\s*:?\s*$/i.test(l)) return;
+    if(sectionHeaderOf(l)) return;
+    // ignora lista de habilidades ("AWS | SQL | Python ...")
+    if((l.match(/\|/g)||[]).length>=2) return;
     // uma linha pode ter mais de uma frase
     l.split(/(?<=[.!])\s+/).forEach(s=>{
       s=s.trim().replace(/\s+/g," ");
@@ -214,51 +233,45 @@ function cvSentences(cv){
 }
 function buildAdaptedSummary(cv, job, found, missing){
   const jobTitle=(job||"").split("\n")[0].trim().slice(0,80);
-  const sents=cvSentences(cv);
+  // Resumo adaptado = só as frases da seção RESUMO do CV colado.
+  // A lista de habilidades não entra aqui: ela já vai para a seção
+  // Competências técnicas do currículo novo.
+  const resumoSection=extractSection(cv,/resumo/i);
+  const source=resumoSection||"";
+  const sents=[];
+  source.split("\n").forEach(l=>{
+    l.split(/(?<=[.!])\s+/).forEach(s=>{
+      s=s.trim().replace(/\s+/g," ");
+      if(s.length>=25) sents.push(s);
+    });
+  });
+  const fallback=!sents.length?cvSentences(cv):[];
+  const all=sents.length?sents:fallback;
   const foundNorm=found.map(w=>w.toLowerCase());
-  const scored=sents.map(s=>{
+  const scored=all.map(s=>{
     const low=normText(s);
     let n=0; foundNorm.forEach(w=>{ if(low.includes(w.replace(/_/g," "))) n++; });
     return {s,n};
   });
-  // 1 ou 2 frases reais com mais palavras que combinam, na ordem original
+  // 2 frases reais com mais palavras que combinam, na ordem original
   const picked=scored.filter(x=>x.n>0).sort((a,b)=>b.n-a.n).slice(0,2)
-    .sort((a,b)=>sents.indexOf(a.s)-sents.indexOf(b.s)).map(x=>x.s);
-  if(!picked.length && sents.length) picked.push(sents[0]);
-  const parts=[...picked];
-  // frase de habilidades: só palavras que já estão no CV (found)
-  if(found.length) parts.push(`Habilidades que já combinam com a vaga: ${found.slice(0,12).join(", ")}.`);
-  // frase de formação: só se houver uma linha de formação no CV.
-  // Se existir, ela entra no lugar da 2ª frase de experiência, para o
-  // resumo ficar em 3 frases: experiência, habilidades e formação.
-  const formLine=sents.find(s=>/fiap|ciência da computação|ciencia da computacao|graduação|graduacao|bacharel|curso|ensino|formação|formacao/i.test(s));
-  if(formLine && !parts.includes(formLine)){
-    if(picked.length>1) parts.splice(1,1,formLine);
-    else parts.push(formLine);
-  }
-  // 2 a 3 frases no total
-  return parts.slice(0,3).join(" ");
+    .sort((a,b)=>all.indexOf(a.s)-all.indexOf(b.s)).map(x=>x.s);
+  if(!picked.length && all.length) picked.push(all[0]);
+  return picked.slice(0,2).join(" ");
 }
 if(typeof window!=="undefined"){ window.buildAdaptedSummary=buildAdaptedSummary; }
 
-// Extrai o texto de uma seção do CV colado. Entende dois formatos:
-// título sozinho numa linha ("Experiência") e linha rotulada
-// ("Experiência: Analista na Cloudworkers..."), que é o formato mais
-// comum no texto colado. Devolve "" quando a seção não existe.
+// Extrai o texto de uma seção do CV colado. Uma linha só vira
+// cabeçalho se for exatamente um cabeçalho conhecido ou o formato
+// rotulado "Cabeçalho: conteúdo". Frases que começam com a palavra
+// da seção ("Experiência em atendimento...") NÃO são cabeçalhos.
+// Devolve "" quando a seção não existe.
 function extractSection(cv, headerRe){
   const lines=(cv||"").split("\n").map(l=>l.trim());
-  const labelRe=/^(resumo|objetivo|perfil|experiência|experiencia|formação|formacao|educação|educacao|habilidades|competências|competencias|projetos|cursos|certificações|certificacoes|idiomas|contato|dados pessoais)\s*:?\s*(.*)$/i;
   let current=null, out=[];
-  const sectionOf=line=>{
-    const m=line.match(labelRe);
-    if(!m) return null;
-    // linha rotulada só conta como seção se o rótulo for curto; uma
-    // frase qualquer que comece com "Formação:" já é o rótulo dela.
-    return {label:m[1].toLowerCase(), rest:(m[2]||"").trim()};
-  };
   for(const line of lines){
     if(!line) continue;
-    const sec=sectionOf(line);
+    const sec=sectionHeaderOf(line);
     if(sec){
       if(headerRe.test(sec.label)){ current="target"; if(sec.rest) out.push(sec.rest); }
       else if(current==="target"){ break; }
@@ -288,24 +301,35 @@ function buildAdaptedCV(cv, job, found, missing, name){
   const skillsLine=(cv||"").split("\n").map(l=>l.trim())
     .find(l=>/habilidades|competências|competencias/i.test(l));
   if(skillsLine){
-    const after=skillsLine.replace(/^[^:]*:/,"");
-    cvSkills=(after?after:extractSection(cv,/habilidades|competências|competencias/i))
-      .split(/[,;]/).map(s=>s.trim()).filter(s=>s.length>1 && s.length<40);
+    // só usa o texto depois dos dois-pontos quando a linha é rotulada
+    // ("Habilidades: SQL, Python..."); o cabeçalho sozinho
+    // ("COMPETÊNCIAS TÉCNICAS") não é uma habilidade.
+    const after=skillsLine.includes(":")?skillsLine.replace(/^[^:]*:/,""):"";
+    cvSkills=(after?after:extractSection(cv,/habilidades|competencias/i))
+      .split(/[,;|]/).map(s=>s.trim()).filter(s=>s.length>1 && s.length<50);
   }
   const norm=s=>normText(s).replace(/_/g," ").trim();
   const skills=[...found];
   cvSkills.forEach(s=>{ if(!skills.some(f=>norm(f)===norm(s))) skills.push(s); });
-  // experiência: frases reais do CV, reordenadas pela relevância pra vaga
-  const expSection=extractSection(cv,/experi/i);
-  const expSents=expSection?expSection.split("\n").filter(l=>l.length>=10)
-    : cvSentences(cv).filter(s=>!/fiap|ciência da computação|ciencia da computacao|graduação|graduacao/i.test(s));
-  const foundNorm=found.map(w=>w.toLowerCase());
-  const expScored=expSents.map(s=>{
-    const low=normText(s); let n=0;
-    foundNorm.forEach(w=>{ if(low.includes(w.replace(/_/g," "))) n++; });
-    return {s,n};
+  // experiência: empregos reais do CV, em blocos (título + linhas),
+  // reordenados por relevância pra vaga, sem quebrar um emprego no
+  // meio. Um bloco começa na linha de título, que tem " | " e data.
+  const expSection=extractSection(cv,/experiencia/i);
+  const expLines=expSection?expSection.split("\n").filter(l=>l.length>=10):[];
+  const isJobTitle=l=>/\|/.test(l) && /\d{2}\/\d{4}/.test(l);
+  const blocks=[];
+  expLines.forEach(l=>{
+    if(isJobTitle(l)) blocks.push([l]);
+    else if(blocks.length) blocks[blocks.length-1].push(l);
+    else blocks.push([l]);
   });
-  const experience=expScored.sort((a,b)=>b.n-a.n).map(x=>x.s).join("\n");
+  const foundNorm=found.map(w=>w.toLowerCase());
+  const expScored=blocks.map(lines=>{
+    const low=normText(lines.join(" ")); let n=0;
+    foundNorm.forEach(w=>{ if(low.includes(w.replace(/_/g," "))) n++; });
+    return {text:lines.join("\n"), n};
+  });
+  const experience=expScored.sort((a,b)=>b.n-a.n).map(x=>x.text).join("\n\n");
   const education=extractSection(cv,/forma|educa/i)
     || (cvSentences(cv).find(s=>/fiap|ciência da computação|ciencia da computacao|graduação|graduacao/i.test(s))||"");
   return {
