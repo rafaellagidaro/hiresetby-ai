@@ -116,7 +116,7 @@ $("#btnMatch")?.addEventListener("click", ()=>{
       <b>Clareza ${clareza}%</b><div class="bar"><i style="width:${clareza}%"></i></div>
     </div>
     <h3>✅ Já combina</h3><p>${found.slice(0,30).map(w=>`<span class="chip">${esc(w)}</span>`).join("")||"Nada encontrado."}</p>
-    <h3>❌ Falta no currículo</h3><p>${missing.slice(0,30).map(w=>`<span class="chip miss">${esc(w)}</span>`).join("")||"Nada faltando."}</p>`;
+    <h3>❌ Falta no currículo</h3><p>${missing.slice(0,30).map(w=>`<span class="chip miss">${esc(w)}</span>`).join("")||"Tudo certo, nada faltando."}</p>`;
   ring($("#ring1"),score);
   $("#btnDownloadMatch").classList.remove("hidden");
   $("#btnAdaptMatch").classList.remove("hidden");
@@ -414,9 +414,9 @@ function cvDownloadBoxHTML(p){
   return `<h3>📄 Escolha o modelo do currículo</h3>
   <label for="${p}Template">Modelo</label>
   <select id="${p}Template">
-    <option value="classico">Clássico — serifado, tradicional</option>
-    <option value="moderno">Moderno — com cor e destaque</option>
-    <option value="compacto">Compacto — menor, cabe em menos páginas</option>
+    <option value="classico">Clássico, serifado e tradicional</option>
+    <option value="moderno">Moderno, com cor e destaque</option>
+    <option value="compacto">Compacto, menor e cabe em menos páginas</option>
   </select>
   <div id="${p}Preview" class="cv-preview tpl-classico" style="margin-top:14px"></div>
   <div style="display:flex;gap:10px;margin-top:14px;flex-wrap:wrap">
@@ -480,14 +480,14 @@ function renderStep(){
     <button class="btn ghost block" id="botRestart" style="margin-top:10px">Começar de novo</button>`;
     $("#botGenerate").onclick=()=>{
       const job=$("#botJob").value.trim();
-      if(!job||!answers.cargo){ $("#botResult").innerHTML=`<div class="note">Cole a vaga e responda pelo menos qual cargo você quer.</div>`; return; }
+      if(!job||!answers.cargo){ $("#botResult").innerHTML=`<div class="note">Cole a vaga e diga pelo menos qual cargo você quer.</div>`; return; }
       const {score,missing}=matchScore(Object.values(answers).join(" "),job);
       const {found}=matchScore(Object.values(answers).join(" "),job);
       // evita "com experiência em Na Cloudworkers": tira o "na/no/em" inicial
       // que a pessoa ja escreveu, e comeca a frase com maiuscula.
       let exp=(answers.experiencia||"").trim().replace(/^(na|no|em|nos|nas|de|do|da)\s+/i,"");
-      exp=exp?exp.charAt(0).toUpperCase()+exp.slice(1):"—";
-      const resumo=`${answers.cargo} com experiência em ${exp}\nHabilidades: ${answers.habilidades||"—"}\nResultado: ${answers.resultado||"—"}\nFormação: ${answers.formacao||"—"}`;
+      exp=exp?exp.charAt(0).toUpperCase()+exp.slice(1):"Não informado";
+      const resumo=`${answers.cargo} com experiência em ${exp}\nHabilidades: ${answers.habilidades||"Não informado"}\nResultado: ${answers.resultado||"Não informado"}\nFormação: ${answers.formacao||"Não informado"}`;
       $("#botResult").innerHTML=`<h3>📝 Resumo adaptado pra copiar</h3><textarea readonly style="min-height:140px">${esc(resumo)}</textarea>
       <p><b>✅ Checklist ATS:</b> use as palavras exatas da vaga; evite tabelas, imagens e colunas; use títulos claros: Resumo, Experiência, Habilidades, Formação; coloque números e resultados; salve em PDF como Cargo_Nome.pdf.</p>
       <p><b>Match das suas respostas com a vaga: ${score}%</b></p>
@@ -517,12 +517,15 @@ if($("#botBox")) renderStep();
 
 // ---- Vagas com Match ----
 $("#btnRank")?.addEventListener("click", ()=>{
-  const cv=$("#rankCv").value.trim(), raw=$("#rankJobs").value.trim();
+  const cv=$("#rankCv").value.trim();
   const out=$("#rankResult");
-  if(!cv||!raw){ out.innerHTML=`<div class="note">Cole o currículo e pelo menos uma vaga.</div>`; return; }
-  const vagas=raw.split("---").map(v=>v.trim()).filter(Boolean);
+  // Uma vaga por campo: Vaga 1 obrigatoria, Vaga 2 e Vaga 3 opcionais.
+  // Campos vazios sao ignorados, sem nenhum separador.
+  const vagas=["#rankJob1","#rankJob2","#rankJob3"]
+    .map(s=>document.querySelector(s)?.value.trim()||"").filter(Boolean);
+  if(!cv||!vagas.length){ out.innerHTML=`<div class="note">Cole o currículo e pelo menos uma vaga.</div>`; return; }
   const res=vagas.map(v=>({...matchScore(cv,v),title:v.slice(0,80)})).sort((a,b)=>b.score-a.score);
-  out.innerHTML=res.map(r=>`<div class="card"><b>${esc(r.title)}...</b><div class="result">${r.score}% de match</div><div class="bar"><i style="width:${r.score}%"></i></div><p>Combina: ${r.found.slice(0,15).map(esc).join(", ")||"—"}</p><p>Falta: ${r.missing.slice(0,15).map(esc).join(", ")||"—"}</p></div>`).join("");
+  out.innerHTML=res.map(r=>`<div class="card"><b>${esc(r.title)}...</b><div class="result">${r.score}% de match</div><div class="bar"><i style="width:${r.score}%"></i></div><p>Combina: ${r.found.slice(0,15).map(esc).join(", ")||"Nenhuma"}</p><p>Falta: ${r.missing.slice(0,15).map(esc).join(", ")||"Nenhuma"}</p></div>`).join("");
 });
 
 // ---- Buscar vagas reais (APIs públicas gratuitas, sem chave) ----
@@ -708,11 +711,11 @@ function renderRealJobs(jobs, cv, sourceLabel, searchedAt){
   const top=scored.slice(0,REAL_JOBS_MAX);
   const cards=top.map(({j,s})=>{
     const m=s.base;
-    const boostLabel=s.parts.length?` <span class="micro">(base ${s.baseScore}% ${s.parts.join(" ")} — bônus júnior/remoto aplicado)</span>`:"";
+    const boostLabel=s.parts.length?` <span class="micro">(base ${s.baseScore}% ${s.parts.join(" ")}, bônus júnior/remoto aplicado)</span>`:"";
     const matchHtml=m
       ? `<div class="result">${s.final}% de match</div><div class="bar"><i style="width:${s.final}%"></i></div>${boostLabel}
-         <p>Combina: ${m.found.slice(0,12).map(esc).join(", ")||"—"}</p>
-         <p>Falta: ${m.missing.slice(0,12).map(esc).join(", ")||"—"}</p>`
+         <p>Combina: ${m.found.slice(0,12).map(esc).join(", ")||"Nenhuma"}</p>
+         <p>Falta: ${m.missing.slice(0,12).map(esc).join(", ")||"Nenhuma"}</p>`
       : `<p class="micro">Cole seu currículo acima para ver o match com essa vaga.</p>`;
     return `<div class="card" style="margin-bottom:12px">
       <b>${esc(j.title)}</b><br><small>${esc(j.company)} • ${esc(j.location)}${j.date?` • publicada em ${esc(j.date)}`:""} • Fonte: ${esc(j.source)}</small>
@@ -727,7 +730,7 @@ $("#btnRealJobs")?.addEventListener("click", async ()=>{
   const btn=$("#btnRealJobs"), out=$("#realJobsResult");
   const kws=parseSearchKeywords($("#realKeywords").value);
   const cv=($("#rankCv").value||"").trim();
-  if(!kws.length){ out.innerHTML=`<div class="note">Digite o cargo ou as tecnologias que você procura, por exemplo: analista de dados junior, python, sql.</div>`; return; }
+  if(!kws.length){ out.innerHTML=`<div class="note">Digite o cargo ou as tecnologias que você procura, por exemplo: analista de dados júnior, python, sql.</div>`; return; }
   btn.disabled=true; btn.textContent="🔎 Buscando vagas reais...";
   out.innerHTML=`<div class="note">Buscando vagas reais em aberto... Isso pode levar alguns segundos.</div>`;
   try{
@@ -735,7 +738,7 @@ $("#btnRealJobs")?.addEventListener("click", async ()=>{
     const source=tried.map(t=>t.source).join(" e ");
     renderRealJobs(jobs,cv,source,new Date().toLocaleString("pt-BR"));
   }catch(e){
-    out.innerHTML=`<div class="note">Não consegui buscar vagas reais agora (${esc(e.message||"falha de rede")}). Verifique sua conexão e tente de novo. Nenhuma vaga foi mostrada porque nenhuma fonte respondeu — nada aqui foi inventado.</div>`;
+    out.innerHTML=`<div class="note">Não consegui buscar vagas reais agora (${esc(e.message||"falha de rede")}). Verifique sua conexão e tente de novo. Nenhuma vaga foi mostrada porque nenhuma fonte respondeu. Nada aqui foi inventado.</div>`;
   }finally{
     btn.disabled=false; btn.textContent="🌐 Buscar vagas reais";
   }
@@ -938,7 +941,7 @@ function mockQuestionFor(ev, ctx){
     q:`Conte sobre o projeto ${L}: qual problema ele resolve e qual foi o seu papel nele?`,
     tip:`Explique o problema, o que você fez de concreto e o resultado. Se não lembrar um detalhe, diga o que lembra, sem inventar.`};
   return {
-    q:`O que você já fez como ${L} que mostra que está pronta para essa vaga?`,
+    q:`O que você já fez como ${L} que mostra que você está pronto(a) para essa vaga?`,
     tip:`Cite uma situação real como ${L}, com o que você fez e o resultado que entregou.`};
 }
 // Monta as 5 perguntas. Ordem: habilidades, depois empresa, formação,
@@ -997,7 +1000,7 @@ function renderMockInterview(questions){
   const saved=loadMockAnswers();
   const answered=questions.filter(q=>(saved[q.q]||"").trim()).length;
   box.innerHTML=`<h3 style="margin-top:20px">🎤 Simulado de entrevista</h3>
-    <p class="micro">5 perguntas geradas só com o que você digitou: habilidades, empresas, formação e projetos reais. Responda digitando abaixo, sua resposta é salva neste navegador.</p>
+    <p class="micro">5 perguntas geradas só com o que você digitou: habilidades, empresas, formação e projetos reais. Responda digitando abaixo. Sua resposta é salva neste navegador.</p>
     <p><span class="mock-count" id="mockCount">${answered} de ${questions.length} respondidas</span> <span class="mock-saved" id="mockSaved"></span></p>
     ${questions.map((item,i)=>`<div class="mock-q">
       <div class="mock-evidence">Pergunta ${i+1} • sobre ${esc(item.evidence)}</div>
@@ -1042,7 +1045,7 @@ $("#btnLetter")?.addEventListener("click", ()=>{
   const nome=$("#letterNome").value.trim(), cargo=$("#letterCargo").value.trim(), empresa=$("#letterEmpresa").value.trim(), exp=$("#letterExp").value.trim();
   const out=$("#letterResult");
   if(!nome||!cargo){ out.innerHTML=`<div class="note">Preencha nome e cargo da vaga.</div>`; return; }
-  const carta=`Olá, equipe ${empresa}!\n\nMeu nome é ${nome} e tenho interesse na vaga de ${cargo}. Minha experiência mais relevante é: ${exp}\n\nTenho interesse nessa vaga porque meu perfil combina com o que vocês buscam, e estou pronta para contribuir com o time.\n\nFico à disposição para uma conversa.\n\nAtenciosamente,\n${nome}`;
+  const carta=`Olá, equipe ${empresa}!\n\nMeu nome é ${nome} e tenho interesse na vaga de ${cargo}. Minha experiência mais relevante é: ${exp}\n\nTenho interesse nessa vaga porque meu perfil combina com o que vocês buscam, e posso contribuir com o time.\n\nFico à disposição para uma conversa.\n\nAtenciosamente,\n${nome}`;
   out.innerHTML=`<h3>Carta pronta pra copiar</h3><textarea readonly style="min-height:200px">${esc(carta)}</textarea><button class="btn" id="btnDlLetter">⬇️ Baixar carta</button>`;
   $("#btnDlLetter").onclick=()=>download(carta,"carta-apresentacao.txt");
   // Simulado junto com a carta, com as mesmas informações digitadas.
@@ -1094,7 +1097,7 @@ function refreshUser(){
   const name=localStorage.getItem("hiresetby_session");
   $("#userLabel").textContent=name?`Olá, ${name}`:"Conta grátis";
   $("#accountBox").innerHTML=name
-    ? `<p>Você está logada como <b>${esc(name)}</b>.</p><button class="btn ghost" id="btnLogout">Sair</button>`
+    ? `<p>Você entrou como <b>${esc(name)}</b>.</p><button class="btn ghost" id="btnLogout">Sair</button>`
     : `<p>Crie sua conta grátis com e-mail e senha. Sem cartão, sem plano pago. Seus dados ficam só no seu navegador.</p>
        <label>Nome</label><input id="accName" placeholder="Seu nome">
        <label>E-mail</label><input id="accEmail" type="email" placeholder="voce@email.com">

@@ -3,19 +3,19 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Hiresetby AI — Currículos que recebem resposta, grátis</title>
+<title>Hiresetby AI - Currículos que recebem resposta, grátis</title>
 <meta name="description" content="Hiresetby AI analisa seu currículo, mostra seu match com a vaga, adapta com IA e organiza suas candidaturas. Tudo grátis, sem cartão.">
 <meta name="keywords" content="currículo, ATS, match, vaga, entrevista, grátis, currículo grátis, verificador ATS, carta de apresentação, organizador de candidaturas, emprego">
 <meta name="robots" content="index, follow">
 <link rel="canonical" href="https://hiresetby-ai-web.vercel.app/">
-<meta property="og:title" content="Hiresetby AI — Currículos que recebem resposta, grátis">
+<meta property="og:title" content="Hiresetby AI - Currículos que recebem resposta, grátis">
 <meta property="og:description" content="Analise seu currículo, veja o match com a vaga, adapte com IA e organize suas candidaturas. Tudo grátis, sem cartão.">
 <meta property="og:url" content="https://hiresetby-ai-web.vercel.app/">
 <meta property="og:type" content="website">
 <meta property="og:locale" content="pt_BR">
 <meta property="og:site_name" content="Hiresetby AI">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="Hiresetby AI — Currículos que recebem resposta, grátis">
+<meta name="twitter:title" content="Hiresetby AI - Currículos que recebem resposta, grátis">
 <meta name="twitter:description" content="Analise seu currículo, veja o match com a vaga, adapte com IA e organize suas candidaturas. Tudo grátis, sem cartão.">
 <script type="application/ld+json">
 {
@@ -63,7 +63,7 @@
       <div>
         <span class="eyebrow"><i></i> 100% grátis • Sem cartão • Sem plano pago</span>
         <h1>Envie currículos que <mark>recebem resposta.</mark></h1>
-        <p>A Hiresetby AI analisa seu currículo, encontra vagas que combinam com você e adapta cada candidatura, para você parar de esperar e começar a ser chamada.</p>
+        <p>A Hiresetby AI analisa seu currículo, encontra vagas que combinam com você e adapta cada candidatura, para você parar de esperar e começar a receber respostas.</p>
         <div class="hero-cta">
           <button class="btn" data-go="verificador">Começar grátis →</button>
           <button class="btn ghost" data-go="verificador">Testar o verificador ATS grátis</button>
@@ -101,9 +101,9 @@
     <span class="tag">COMO FUNCIONA</span>
     <h2>Três passos, sem complicação.</h2>
     <div class="steps">
-      <div class="card"><div class="icon">📄</div><h3>Passo 1 — Analise seu currículo</h3><p>Cole seu currículo e a vaga. Receba uma nota de 0 a 100, o que já combina e o que falta, em segundos.</p></div>
-      <div class="card"><div class="icon">🎯</div><h3>Passo 2 — Veja vagas que combinam</h3><p>Ranqueie vagas por compatibilidade e foque nas que valem seu tempo, sem rolar listas sem fim.</p></div>
-      <div class="card"><div class="icon">🚀</div><h3>Passo 3 — Candidate-se melhor</h3><p>Adapte o resumo com o assistente, gere a carta e acompanhe tudo no organizador, em um só lugar.</p></div>
+      <div class="card"><div class="icon">📄</div><h3>Passo 1: Analise seu currículo</h3><p>Cole seu currículo e a vaga. Receba uma nota de 0 a 100, o que já combina e o que falta, em segundos.</p></div>
+      <div class="card"><div class="icon">🎯</div><h3>Passo 2: Veja vagas que combinam</h3><p>Ranqueie vagas por compatibilidade e foque nas que valem seu tempo, sem rolar listas sem fim.</p></div>
+      <div class="card"><div class="icon">🚀</div><h3>Passo 3: Candidate-se melhor</h3><p>Adapte o resumo com o assistente, gere a carta e acompanhe tudo no organizador, em um só lugar.</p></div>
     </div>
   </section>
   <section class="section">
@@ -210,17 +210,19 @@
 
 <!-- VAGAS -->
 <main id="view-vagas" class="view">
-  <div class="tool-head"><div><span class="tag">VAGAS COM MATCH • GRÁTIS</span><h2 style="margin:10px 0">Ranqueie vagas por compatibilidade.</h2><p class="lead">Cole seu currículo e até 3 vagas, separadas por ---, e veja qual vale mais seu tempo. Ou busque vagas reais em aberto, sem colar nada.</p></div></div>
+  <div class="tool-head"><div><span class="tag">VAGAS COM MATCH • GRÁTIS</span><h2 style="margin:10px 0">Ranqueie vagas por compatibilidade.</h2><p class="lead">Cole seu currículo e até 3 vagas, uma em cada campo, e veja qual vale mais o seu tempo. Ou busque vagas reais em aberto, sem colar nada.</p></div></div>
   <div class="card">
     <label>Cole o texto do seu currículo</label><textarea id="rankCv"></textarea>
-    <label>Buscar vagas reais: cargo ou tecnologias</label><input id="realKeywords" placeholder="Ex.: analista de dados junior, python, sql">
+    <label>Buscar vagas reais: cargo ou tecnologias</label><input id="realKeywords" placeholder="Ex.: analista de dados júnior, python, sql">
     <p class="micro">Busca vagas remotas em aberto nas APIs públicas gratuitas Arbeitnow e Remotive, sem chave. O match é calculado com o currículo colado acima.</p>
     <div style="display:flex;gap:10px;flex-wrap:wrap">
       <button class="btn" id="btnRealJobs" style="margin-top:6px">🌐 Buscar vagas reais</button>
       <button class="btn ghost" id="btnRank" style="margin-top:6px">🔎 Ranquear vagas coladas</button>
     </div>
     <div id="realJobsResult" style="margin-top:16px"></div>
-    <label style="margin-top:18px">Ou cole as vagas, separadas por ---</label><textarea id="rankJobs" placeholder="Vaga 1...&#10;---&#10;Vaga 2..."></textarea>
+    <label style="margin-top:18px">Vaga 1 (obrigatória)</label><textarea id="rankJob1" rows="3" placeholder="Ex.: Analista de Dados Júnior, SQL, Python, Power BI, remoto..."></textarea>
+    <label style="margin-top:12px">Vaga 2 (opcional)</label><textarea id="rankJob2" rows="3" placeholder="Ex.: Social Media Júnior, Instagram, CapCut, híbrido..."></textarea>
+    <label style="margin-top:12px">Vaga 3 (opcional)</label><textarea id="rankJob3" rows="3" placeholder="Ex.: Suporte Júnior, atendimento, tickets, remoto..."></textarea>
   </div>
   <div id="rankResult" style="margin-top:16px"></div>
 </main>
@@ -236,7 +238,7 @@
     <div><label>Data da entrevista</label><input type="date" id="kanInterview"></div>
   </div>
   <label>Anotações</label><textarea id="kanNotes" rows="2" placeholder="Ex.: falar com o RH, enviar portfólio..."></textarea>
-  <label>CV / carta usado (cole o link ou o texto)</label><textarea id="kanLink" rows="2" placeholder="Cole o link do CV/carta ou o texto usado"></textarea>
+  <label>CV ou carta usados (cole o link ou o texto)</label><textarea id="kanLink" rows="2" placeholder="Cole o link do CV/carta ou o texto usado"></textarea>
   <label>Etapa</label><select id="kanStatus"><option>Sugestões</option><option>Preparação</option><option>Entrevista</option><option>Proposta</option><option>Oferta</option><option>Rejeitado</option></select>
   <button class="btn" id="btnAddCard" style="margin-top:14px">➕ Adicionar candidatura</button></div>
   <div class="kanban">
@@ -285,7 +287,7 @@
 
 <footer>
   <div style="display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap">
-    <span><b>Hiresetby AI</b> — Currículos que recebem resposta, grátis.</span>
+    <span><b>Hiresetby AI</b> - Currículos que recebem resposta, grátis.</span>
     <span>Python • XGBoost • FastAPI • Render • Vercel</span>
   </div>
   <p style="margin-top:12px">Aviso honesto: o modelo de previsão é um exemplo com 3 variáveis e uma base pequena, não um modelo de churn com milhares de clientes. As ferramentas de currículo rodam no seu navegador e são gratuitas.</p>
